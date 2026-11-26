@@ -1,3 +1,10 @@
+## Unreleased
+
+- bls12-381: the recipe patches 5.x and 6.x too (5.0.0 to 6.1.0), whose
+  stubs are in `src/bindings/`, not `src/lib_bls12_381/`, and the patch
+  failed: bls12-381-hash needs one of them (< 6.1.0), and opam may pick
+  6.1.0 for bls12-381-signature.
+
 ## 1.1.0
 
 - OCaml 5.1: the wasm runtime builds again (since 1.0.0, the memory of
