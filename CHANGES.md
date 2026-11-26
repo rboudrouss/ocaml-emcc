@@ -4,6 +4,11 @@
   stubs are in `src/bindings/`, not `src/lib_bls12_381/`, and the patch
   failed: bls12-381-hash needs one of them (< 6.1.0), and opam may pick
   6.1.0 for bls12-381-signature.
+- Two opam packages installing the same stub DLL (terminal's and matrix's
+  `dllterminal_stubs.so`): ocaml-emcc builds `lib<name>.a` from the one
+  whose host archive defines the program's primitives, and rebuilds one
+  built from the other. It took the first by name (matrix), and
+  carton-miou, with terminal's primitives missing, failed at run time.
 
 ## 1.1.0
 

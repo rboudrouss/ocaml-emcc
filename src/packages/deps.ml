@@ -63,8 +63,35 @@ let search_dirs ~extra_dirs ?(bc_path = "") bc =
 let find_lib dirs name =
   Compat.find_map (fun d -> let f = lib_file d name in if Sys.file_exists f then Some f else None) dirs
 
-(* opam package that installed lib/stublibs/dll<name>.so *)
-let owner_of_dll name = Switch.owner (Printf.sprintf "lib/stublibs/dll%s.so" name)
+(* The global symbols lib<name>.a of the host defines, in the lib/ of opam
+   package [pkg] *)
+let host_archive_symbols pkg name =
+  let base = "lib" ^ name ^ ".a" in
+  match List.find_opt (fun f -> Filename.basename f = base) (Switch.lib_files pkg) with
+  | None -> []
+  | Some rel -> (
+      match Env.output_of (Toolchain.nm ()) [ "--defined-only"; "-g"; "-P"; "--quiet"; Filename.concat (Switch.prefix ()) rel ] with
+      | None -> []
+      | Some out -> String.split_on_char '\n' out |> List.filter_map (fun l -> match Str_util.words l with s :: _ :: _ -> Some s | _ -> None))
+
+(* The opam package that installed lib/stublibs/dll<name>.so.  Packages may
+   name their stubs alike, the one installed last replacing the others'
+   (terminal's and matrix's dllterminal_stubs.so): the one whose host
+   lib<name>.a defines the most of [prims] (the primitives of the program),
+   else the first one by name. *)
+let owner_of_dll ?(prims = []) name =
+  match Switch.owners (Printf.sprintf "lib/stublibs/dll%s.so" name) with
+  | [] -> None
+  | [ p ] -> Some p
+  | first :: _ when prims = [] -> Some first
+  | first :: _ as pkgs ->
+      let wanted = Hashtbl.create 256 in
+      List.iter (fun p -> Hashtbl.replace wanted p ()) prims;
+      let score p = List.length (List.filter (Hashtbl.mem wanted) (host_archive_symbols p name)) in
+      let best, _ =
+        List.fold_left (fun (b, bs) p -> let s = score p in if s > bs then (p, s) else (b, bs)) (first, score first) pkgs
+      in
+      Some best
 
 (* Libraries built by the `ocaml` recipe. *)
 let compiler_libs = [ "camlrun"; "unix"; "camlstr"; "camlruntime_events"; "unixbyt"; "camlstrbyt"; "camlruntime_eventsbyt"; "threads"; "threadsbyt" ]
@@ -77,7 +104,7 @@ let resolve ~extra_dirs ?bc_path bc name =
   | None ->
       if List.mem name compiler_libs then Missing (Some "ocaml")
       else (
-        match owner_of_dll name with
+        match owner_of_dll ~prims:(Bytecode.primitives bc) name with
         | Some pkg -> Missing (Some pkg)
         | None ->
             (* Not installed through opam: most likely the project's own stubs. *)
@@ -87,9 +114,10 @@ let resolve ~extra_dirs ?bc_path bc name =
    dune or blindly: meta/<name>.provider, and a stamp starting with the
    version; by a recipe: its stamp ends with opam=<package>) for another
    version than the installed one (opam upgrade), by dune or blindly
-   with an older toolchain, or by a recipe without -pthread -fPIC; with
-   the reason. *)
-let stale name f =
+   with an older toolchain, or by a recipe without -pthread -fPIC, or from
+   another package installing a stub library of the same name; with the
+   reason.  [prims]: those of the program (owner_of_dll). *)
+let stale ?prims name f =
   let read rel = let p = Env.sysroot_file rel in if Sys.file_exists p then Some (String.trim (Bytecode.read_file p)) else None in
   let older ~toolchain pkg stamp =
     match Stamp.read stamp, Switch.version pkg with
@@ -101,9 +129,17 @@ let stale name f =
   in
   if f <> lib_file (Env.sysroot_file "lib") name then None
   else
-    match owner_of_dll name, read ("meta/" ^ name ^ ".provider") with
+    (* the package a provider built it from with dune or blindly *)
+    let built_from p =
+      Compat.find_map
+        (fun pre -> if Str_util.starts_with ~prefix:pre p then Some (String.sub p 5 (String.length p - 5)) else None)
+        [ "dune-"; "auto-" ]
+    in
+    match owner_of_dll ?prims name, read ("meta/" ^ name ^ ".provider") with
     | Some pkg, Some p when p = "dune-" ^ pkg || p = "auto-" ^ pkg ->
         older ~toolchain:true pkg (if p = "dune-" ^ pkg then p else p ^ "-" ^ name)
+    | Some pkg, Some p when (match built_from p with Some o -> o <> pkg | None -> false) ->
+        Some (pkg, "from opam package " ^ Option.get (built_from p) ^ ", not " ^ pkg)
     | Some pkg, Some recipe -> (
         match Stamp.read recipe with
         | Some fields when Stamp.field "abi" fields <> Some Toolchain.abi ->

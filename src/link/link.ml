@@ -446,10 +446,7 @@ let rec mkdir_p d =
    read once per link. *)
 let file_symbols : (string, string list) Hashtbl.t = Hashtbl.create 16
 
-let nm () =
-  let emcc_dir = Filename.dirname (Env.emcc ()) in
-  let cands = [ Filename.concat emcc_dir "../bin/llvm-nm"; Filename.concat emcc_dir "emnm" ] in
-  match List.find_opt Sys.file_exists cands with Some n -> n | None -> "llvm-nm"
+let nm = Toolchain.nm
 
 let defined_symbols files =
   let nm = nm () in
@@ -687,7 +684,7 @@ let resolve_libs ~extra_dirs ~auto_deps ~bc_path bc =
          let rec go first =
            match Deps.resolve ~extra_dirs ~bc_path bc name with
            | Deps.Found f -> (
-               match Deps.stale name f with
+               match Deps.stale ~prims:(Bytecode.primitives bc) name f with
                | Some (pkg, why) when auto_deps && first ->
                    Env.log "lib%s.a was built %s, rebuilding it" name why;
                    Deps.obtain pkg name;

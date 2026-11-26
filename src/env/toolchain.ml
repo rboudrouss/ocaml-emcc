@@ -5,6 +5,12 @@
 let emcc () = Env.emcc ()
 let emar () = Filename.concat (Filename.dirname (emcc ())) "emar"
 
+(* llvm-nm, which reads the host's objects as well as wasm ones *)
+let nm () =
+  let emcc_dir = Filename.dirname (emcc ()) in
+  let cands = [ Filename.concat emcc_dir "../bin/llvm-nm"; Filename.concat emcc_dir "emnm" ] in
+  match List.find_opt Sys.file_exists cands with Some n -> n | None -> "llvm-nm"
+
 let emcc_version =
   lazy (match Env.capture (emcc ()) [ "-dumpversion" ] with Some v -> String.trim v | None -> Env.fail "emcc -dumpversion failed")
 

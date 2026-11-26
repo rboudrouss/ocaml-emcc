@@ -106,17 +106,22 @@ let entries s =
   in
   go [] 0
 
-(* The opam package that installed [rel] (relative to the switch) *)
-let owner rel =
+(* The opam packages that installed [rel] (relative to the switch), in the
+   order of their names: several when they install the same file, the copy
+   of the last one installed replacing the others' *)
+let owners rel =
   let dir = opam_file "install" in
   let needle = "\"" ^ rel ^ "\"" in
   (try Array.to_list (Sys.readdir dir) with Sys_error _ -> [])
   |> List.sort compare
-  |> Compat.find_map (fun f ->
+  |> List.filter_map (fun f ->
          if not (Filename.check_suffix f ".changes") then None
          else if Str_util.find (Compat.read_file (Filename.concat dir f)) needle <> None then
            Some (Filename.chop_suffix f ".changes")
          else None)
+
+(* The opam package that installed [rel], the first one of [owners] *)
+let owner rel = match owners rel with p :: _ -> Some p | [] -> None
 
 (* The files [pkg] installed in lib/, relative to the switch *)
 let lib_files pkg =
