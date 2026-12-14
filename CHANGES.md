@@ -5,8 +5,7 @@
   minified by Closure (simple optimisations), no small functions from
   c_of_ocaml. A hello world: 73 KB of `.wasm` and 50 KB of JavaScript
   instead of 105 KB and 69 KB; a quarter less `.wasm` on the Ocsigen
-  benchmarks, for 0 to 10 % of speed. See [Smaller
-  programs](README.md#smaller-programs).
+  benchmarks, for 0 to 10 % of speed.
 - The runtime reads `OCAMLRUNPARAM` without `sscanf`, whose
   floating-point scanning (long double, in software) was about 20 KB of
   the `.wasm` of a program that reads no floats.
