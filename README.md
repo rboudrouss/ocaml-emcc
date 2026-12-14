@@ -209,8 +209,8 @@ differs.
   written for it);
 - no small functions (see [The compiled mode](#the-compiled-mode)).
 
-A hello world goes from 136 KB of `.wasm` and 87 KB of JavaScript to 99 KB
-and 62 KB (gzipped: from 82 KB to 67 KB), the Ocsigen benchmarks lose
+A hello world goes from 105 KB of `.wasm` and 69 KB of JavaScript to 73 KB
+and 50 KB (gzipped: from 64 KB to 51 KB), the Ocsigen benchmarks lose
 about a quarter of their `.wasm`. They run 0 to 10 % slower. The C stubs
 of the libraries keep `-O2`. The emcc options can be undone after `--`:
 `-sMALLOC=dlmalloc`, `--closure 0`.

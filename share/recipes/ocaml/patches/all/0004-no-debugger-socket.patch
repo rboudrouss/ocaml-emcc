@@ -1,0 +1,14 @@
+No ocamldebug socket: the runtime's debugger as without sockets.
+
+caml_debugger_init, called at startup, links socket, connect and the name
+lookup of the libc, and with them emscripten's JavaScript socket layer
+(SOCKFS, DNS: about 30 KB of the JavaScript of every program).  It only
+serves ocamldebug, which connects to the bytecode interpreter over TCP:
+emscripten's sockets are WebSockets, and a compiled program has no
+bytecode to debug.
+
+--- a/runtime/debugger.c
++++ b/runtime/debugger.c
+@@
+-#if !defined(HAS_SOCKETS) || defined(NATIVE_CODE)
++#if !defined(HAS_SOCKETS) || defined(NATIVE_CODE) || defined(__EMSCRIPTEN__)

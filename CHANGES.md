@@ -3,13 +3,16 @@
 - `-O -Oz` (or `-Os`) links for size: a runtime compiled with `-Oz`
   (built once, in `<sysroot>/small`), emmalloc, the JavaScript glue
   minified by Closure (simple optimisations), no small functions from
-  c_of_ocaml. A hello world: 99 KB of `.wasm` and 62 KB of JavaScript
-  instead of 136 KB and 87 KB; a quarter less `.wasm` on the Ocsigen
+  c_of_ocaml. A hello world: 73 KB of `.wasm` and 50 KB of JavaScript
+  instead of 105 KB and 69 KB; a quarter less `.wasm` on the Ocsigen
   benchmarks, for 0 to 10 % of speed. See [Smaller
   programs](README.md#smaller-programs).
 - The runtime reads `OCAMLRUNPARAM` without `sscanf`, whose
   floating-point scanning (long double, in software) was about 20 KB of
   the `.wasm` of a program that reads no floats.
+- The runtime has no ocamldebug support, whose socket emscripten's
+  sockets (WebSockets) cannot serve: emscripten's socket layer is no
+  longer in the JavaScript of every program (about 30 KB).
 - Plugins with C stubs load in a program linked with `-O -O3`, `-Os` or
   `-Oz`: emscripten's metadce removed the `__stack_pointer` they import
   from it ("could not load dynamic lib").
