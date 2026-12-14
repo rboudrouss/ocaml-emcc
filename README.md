@@ -546,9 +546,10 @@ goes to owi's `print_char`, one character per line. Its atomic
 instructions become plain ones, as owi runs one thread, and `--owi`
 refuses `--threads` and `--wasix`.
 
-The module needs an owi that runs `try_table` and `throw`, the wasm
-exceptions that C's `longjmp` compiles to when C raises an OCaml exception,
-and that reads the tag section where the standard puts it. Only the
+The module needs owi's development version (from December 2026), the
+first to run `try_table` and `throw`, the wasm exceptions that C's
+`longjmp` compiles to when C raises an OCaml exception, and to read the
+tag section where the standard puts it. Only the
 compiled mode works, as the interpreter catches some exceptions as
 references (`catch_all_ref`, `throw_ref`), which owi does not run.
 
