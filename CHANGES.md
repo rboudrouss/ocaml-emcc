@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Plugins with C stubs load in a program linked with `-O -O3`, `-Os` or
+  `-Oz`: emscripten's metadce removed the `__stack_pointer` they import
+  from it ("could not load dynamic lib").
 - bls12-381: the recipe patches 5.x and 6.x too (5.0.0 to 6.1.0), whose
   stubs are in `src/bindings/`, not `src/lib_bls12_381/`, and the patch
   failed: bls12-381-hash needs one of them (< 6.1.0), and opam may pick

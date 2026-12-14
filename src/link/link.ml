@@ -1398,8 +1398,12 @@ let run o =
       |> List.filter (fun s -> o.compiled || not (s = "dlopen" || s = "dlerror"))
     in
     Env.log "--dynlink: a main module exporting %d symbols for its plugins" (List.length exports);
+    (* (__stack_pointer, which emscripten exports for a main module but
+       its metadce removes, from -O3 and -Os: plugins with C import it) *)
     write_file exports_file
-      ("[" ^ String.concat "," (List.map (fun s -> Printf.sprintf "%S" ("_" ^ s)) ("main" :: exports)) ^ "]\n"));
+      ("["
+      ^ String.concat "," (List.map (fun s -> Printf.sprintf "%S" ("_" ^ s)) ("main" :: "__stack_pointer" :: exports))
+      ^ "]\n"));
   let code, err = Env.run_capture_stderr emcc (args ~extra:adapters ~output:o.output ()) in
   (* undefined symbols that are all primitives of the program: stubs that
      raise Failure, and the link again *)
