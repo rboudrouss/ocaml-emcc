@@ -952,6 +952,8 @@ let small o = o.opt = "-Oz" || o.opt = "-Os"
 
 let small_runtime () =
   let sysroot = !Env.sysroot_override and opt = Sys.getenv_opt "OCAML_EMCC_OPT" in
+  let recipe () = Option.bind (Stamp.read "ocaml") (Stamp.field "recipe") in
+  let runtime_recipe = recipe () in
   Env.sysroot_override := Some (Env.sysroot_file "small");
   Unix.putenv "OCAML_EMCC_OPT" "-Oz";
   Fun.protect
@@ -960,7 +962,7 @@ let small_runtime () =
       Unix.putenv "OCAML_EMCC_OPT" (Option.value opt ~default:""))
     (fun () ->
       if not (Env.toolchain_ready ()) then Env.log "no runtime built for size yet (-Oz), building it (once)";
-      Recipe.install "ocaml";
+      Recipe.install ~force:(Env.toolchain_ready () && recipe () <> runtime_recipe) "ocaml";
       Env.sysroot_file "lib/libcamlrun.a")
 
 let run o =
