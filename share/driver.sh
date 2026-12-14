@@ -141,6 +141,7 @@ version_match() { "$OCAML_EMCC_EXE" internal version-match "$1"; }
 #   HEADER=mpfr.h  VERSION_MACROS="MAJOR MINOR PATCH macros"   host version
 #   PKGCONFIG      pkg-config name (default: <name>), tried first
 #   RELEASES       upstream directory listing the <TARBALL>-<ver>.tar.* files
+#                  (several: mirrors, the first listing them is used)
 #   TARBALL        tarball prefix (default: <name>)
 #   COMPAT         which upstream versions can replace the host's:
 #                  major (default), minor, exact, latest

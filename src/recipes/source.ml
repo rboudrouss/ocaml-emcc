@@ -285,12 +285,19 @@ let system ~var ~releases name dest =
           Env.log "no host %s found (pkg-config%s): using the newest release" name (if header = "" then "" else ", " ^ header);
           ""
     in
-    let candidates =
+    (* RELEASES: mirrors, the first listing releases *)
+    let candidates, rels =
       match releases with
-      | Some lines -> lines
-      | None when rels <> "" -> (
-          match Env.capture "curl" [ "-fsL"; "--retry"; "3"; rels ] with Some l -> release_files prefix l | None -> [])
-      | None -> []
+      | Some lines -> (lines, rels)
+      | None ->
+          let listing r =
+            match Env.capture "curl" [ "-fsL"; "--retry"; "3"; r ] with Some l -> release_files prefix l | None -> []
+          in
+          let rec first = function
+            | [] -> ([], rels)
+            | r :: rest -> ( match listing r with [] -> first rest | l -> (l, r))
+          in
+          first (Str_util.words rels)
     in
     let last l = match List.rev l with x :: _ -> Some x | [] -> None in
     let v, file =
