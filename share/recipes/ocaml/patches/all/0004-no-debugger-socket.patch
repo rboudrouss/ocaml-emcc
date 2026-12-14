@@ -5,10 +5,21 @@ lookup of the libc, and with them emscripten's JavaScript socket layer
 (SOCKFS, DNS: about 30 KB of the JavaScript of every program).  It only
 serves ocamldebug, which connects to the bytecode interpreter over TCP:
 emscripten's sockets are WebSockets, and a compiled program has no
-bytecode to debug.
+bytecode to debug.  Before 5.4, the runtime without sockets lacks the
+caml_debugger_saved_instruction the interpreter calls, fatal since then as
+here.
 
 --- a/runtime/debugger.c
 +++ b/runtime/debugger.c
 @@
 -#if !defined(HAS_SOCKETS) || defined(NATIVE_CODE)
 +#if !defined(HAS_SOCKETS) || defined(NATIVE_CODE) || defined(__EMSCRIPTEN__)
++
++#include "caml/version.h"
++#if defined(__EMSCRIPTEN__) && OCAML_VERSION < 50400
++opcode_t caml_debugger_saved_instruction(code_t pc)
++{
++  caml_fatal_error("cannot execute debugger instructions"
++                   " without a debugger connection socket\n");
++}
++#endif
