@@ -1,0 +1,35 @@
+OCAMLRUNPARAM's numbers read with strtoull instead of sscanf.
+
+scanmult, the only caller of sscanf in the runtime, reads "=%u%c" and
+"=0x%x%c".  musl's sscanf brings its floating-point scanning, in software
+long double on wasm: about 19 KB of the 89 KB of code of a hello world
+linked with -Oz, unless the program reads floats (float_of_string's
+strtod brings most of it back).  strtoull reads the same numbers (sign,
+spaces, 0x prefix, wrapping to unsigned int), and the character after them
+is the multiplier, as with sscanf.
+
+--- a/runtime/startup_aux.c
++++ b/runtime/startup_aux.c
+@@
+ #include "caml/startup_aux.h"
++#include <string.h>
++
++static int caml_emcc_sscanf (const char *s, const char *fmt,
++                             unsigned int *val, char *mult)
++{
++  int hex = strcmp (fmt, "=0x%x%c") == 0;
++  const char *prefix = hex ? "=0x" : "=";
++  char *end;
++  unsigned long long v;
++  if (!hex && strcmp (fmt, "=%u%c") != 0)
++    caml_fatal_error ("ocaml-emcc: unexpected sscanf format %s", fmt);
++  if (strncmp (s, prefix, strlen (prefix)) != 0) return 0;
++  s += strlen (prefix);
++  v = strtoull (s, &end, hex ? 16 : 10);
++  if (end == s) return 0;
++  *val = (unsigned int) v;
++  if (*end == 0) return 1;
++  *mult = *end;
++  return 2;
++}
++#define sscanf caml_emcc_sscanf
