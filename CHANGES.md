@@ -12,6 +12,8 @@
 - The runtime has no ocamldebug support, whose socket emscripten's
   sockets (WebSockets) cannot serve: emscripten's socket layer is no
   longer in the JavaScript of every program (about 30 KB).
+- ppl: its releases are also looked for on two other Sage mirrors when
+  the first does not answer (apron's PPL domains failed to build).
 - Plugins with C stubs load in a program linked with `-O -O3`, `-Os` or
   `-Oz`: emscripten's metadce removed the `__stack_pointer` they import
   from it ("could not load dynamic lib").

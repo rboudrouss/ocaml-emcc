@@ -8,8 +8,8 @@ SOURCE=system:ppl
 DEPENDS=gmp
 HEADER=ppl.hh
 VERSION_MACROS="PPL_VERSION_MAJOR PPL_VERSION_MINOR PPL_VERSION_REVISION"
-# (bugseng.com, its home, refuses downloads: Sage's mirror of its releases)
-RELEASES=https://mirrors.mit.edu/sage/spkg/upstream/ppl/
+# (bugseng.com, its home, refuses downloads: Sage's mirrors of its releases)
+RELEASES="https://mirrors.mit.edu/sage/spkg/upstream/ppl/ https://mirrors.xmission.com/sage/spkg/upstream/ppl/ https://www.mirrorservice.org/sites/www.sagemath.org/spkg/upstream/ppl/"
 LINK="-lppl_c -lppl -lgmpxx -lgmp -sDEFAULT_TO_CXX=1"
 LIB_PATTERNS="ppl ppl_c"
 
