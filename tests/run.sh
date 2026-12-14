@@ -4,16 +4,18 @@
 #   tests/run.sh --wasi [test...]      OUT.wasm --wasi, run by wasmtime (or node's WASI)
 #   tests/run.sh --interpreted [test...]  the bytecode interpreted, not compiled
 #                                      to C by c_of_ocaml (always with OCaml < 4.13)
+#   tests/run.sh -O -Oz [test...]      linked with ocaml-emcc's -O FLAG (-Oz: for size)
 #   SWITCH=bench tests/run.sh          (another opam switch)
 set -u
 cd "$(dirname "$0")"; TESTS_DIR=$PWD
 . ./env.sh
-TARGET=wasm32 WASI=no INTERPRETED=
+TARGET=wasm32 WASI=no INTERPRETED= OPT=
 while [ $# -gt 0 ]; do
   case $1 in
     --target) TARGET=$2; shift 2 ;;
     --wasi) WASI=yes; shift ;;
     --interpreted) INTERPRETED=--interpreted; shift ;;
+    -O) OPT="-O $2"; shift 2 ;;
     --compiled) shift ;;   # the default
     *) break ;;
   esac
@@ -194,8 +196,8 @@ while IFS='|' read -r name target args pkgs targets differ; do
   (
     set -e
     cd "$name"; rm -rf out; mkdir -p out
-    js="out/$(basename "$target").js" flags=$INTERPRETED
-    if [ $WASI = yes ]; then js="out/$(basename "$target").wasm" flags="--wasi $INTERPRETED"; fi
+    js="out/$(basename "$target").js" flags="$INTERPRETED $OPT"
+    if [ $WASI = yes ]; then js="out/$(basename "$target").wasm" flags="--wasi $INTERPRETED $OPT"; fi
     if [ -f Makefile ] && [ ! -f dune-project ]; then
       make clean >/dev/null; make OCAML_EMCC="$OE_ROOT/_build/default/bin/main.exe" LINK_FLAGS="$flags" "$js" 2>&1
     else
