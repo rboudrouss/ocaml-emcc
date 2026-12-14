@@ -78,7 +78,9 @@ link options (build and link):
                   JavaScript values as js_of_ocaml's (repeatable; also
                   `js-files:` in ocaml-emcc.conf)
  emcc
-  -O FLAG         emcc optimisation flag (default -O2; -Oz for size)
+  -O FLAG         emcc optimisation flag (default -O2); -Oz or -Os for
+                  size: also a runtime built for size (once), emmalloc,
+                  the JavaScript minified by Closure
   --stack-size S  C stack size (default 8MB)
   --emcc-flag F   extra emcc link flag (repeatable); also everything after
                   `--`, $OCAML_EMCC_LDFLAGS and `link-flags:` in ocaml-emcc.conf

@@ -195,6 +195,26 @@ differs.
 - **Backtraces** work when the bytecode is compiled with `-g`, as dune
   does.
 
+### Smaller programs
+
+`-O -Oz` (or `-Os`) makes the `.wasm` and its JavaScript smaller:
+
+- the runtime is a second `libcamlrun.a` compiled with `-Oz`, built once
+  in `<sysroot>/small` (a few minutes) the first time a program is linked
+  this way;
+- emscripten's emmalloc instead of dlmalloc (not for a program loading
+  plugins);
+- the JavaScript glue minified by Closure (its simple optimisations: the
+  advanced ones rename properties, which breaks JavaScript that is not
+  written for it);
+- no small functions (see [The compiled mode](#the-compiled-mode)).
+
+A hello world goes from 136 KB of `.wasm` and 87 KB of JavaScript to 99 KB
+and 62 KB (gzipped: from 82 KB to 67 KB), the Ocsigen benchmarks lose
+about a quarter of their `.wasm`. They run 0 to 10 % slower. The C stubs
+of the libraries keep `-O2`. The emcc options can be undone after `--`:
+`-sMALLOC=dlmalloc`, `--closure 0`.
+
 ## Commands and options
 
 `build` does everything for a dune project. The other commands are its
@@ -240,7 +260,7 @@ needed.
 | `--no-deps` | does not build the missing stub libraries | to see what is missing without building |
 | `--no-missing-primitives` | a primitive no library defines is a link error | instead of a stub raising `Failure` when called |
 | `--js-file F` | primitives written in JavaScript | see [Primitives in JavaScript](#primitives-in-javascript) |
-| `-O FLAG` | emcc's optimisation (default `-O2`) | `-Oz` for size, `-O0` to debug |
+| `-O FLAG` | emcc's optimisation (default `-O2`) | `-Oz` or `-Os` for size (see [Smaller programs](#smaller-programs)), `-O0` to debug |
 | `--stack-size S` | the C stack (default `8MB`) | C code with deep recursion or large stack frames |
 | `--emcc-flag F`, `-- ARGS` | emcc link flags | `-sINITIAL_MEMORY=...`, `-sMODULARIZE=1`, `--preload-file`... |
 

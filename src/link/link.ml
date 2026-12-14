@@ -349,7 +349,7 @@ type compiled = {
 }
 
 (* The options of c_of_ocaml for the code of a program or a plugin *)
-let c_of_ocaml_options ?(dynlink = false) ?(cps_stack = false) ?(wasi = false) ?effects () =
+let c_of_ocaml_options ?(dynlink = false) ?(cps_stack = false) ?(wasi = false) ?(size = false) ?effects () =
   (if !Env.target = "wasm64" then [ "--word-size"; "64" ] else [])
   (* --dynlink: every compilation unit kept whole and registered by name,
      for plugins *)
@@ -360,8 +360,8 @@ let c_of_ocaml_options ?(dynlink = false) ?(cps_stack = false) ?(wasi = false) ?
   (* c_of_ocaml pads the module with small functions (its small-functions
      option) so that V8 gives the module its full inlining budget, which it
      cuts when few of its functions are small.  For a WASI host
-     (wasmtime...), only a larger module *)
-  @ if wasi then [ "--disable"; "small-functions" ] else []
+     (wasmtime...) or a small module, only a larger one *)
+  @ if wasi || size then [ "--disable"; "small-functions" ] else []
 
 (* c_of_ocaml checks the options itself (--check), before anything is
    built: whether it knows them (exit code 2: a newer c_of_ocaml may) and
@@ -380,7 +380,7 @@ let check_c_of_ocaml_options opts =
 (* PROG.bc -> PROG.c (c_of_ocaml), compiled with the runtime support of the
    generated code (camlc.h, camlc_runtime.c, whose camlc_main main.c
    calls), to be linked with libcamlrun.a: its interpreter is not used. *)
-let compile_to_c ?(dynlink = false) ?(cps_stack = false) ?(wasi = false) ?effects ~emcc ~flags ~tail_calls ~work ~base bc_path =
+let compile_to_c ?(dynlink = false) ?(cps_stack = false) ?(wasi = false) ?(size = false) ?effects ~emcc ~flags ~tail_calls ~work ~base bc_path =
   let cooc = c_of_ocaml () in
   let support = Filename.concat work "c_of_ocaml" in
   if not (Sys.file_exists support) then Unix.mkdir support 0o755;
@@ -392,7 +392,7 @@ let compile_to_c ?(dynlink = false) ?(cps_stack = false) ?(wasi = false) ?effect
   Env.log "compiling %s to C (c_of_ocaml)" (Filename.basename bc_path);
   (* (backtraces when the bytecode has debug events, ocamlc -g: c_of_ocaml's
      default) *)
-  Env.run_exn cooc (c_of_ocaml_options ~dynlink ~cps_stack ~wasi ?effects () @ [ bc_path; "--split"; c_dir ]);
+  Env.run_exn cooc (c_of_ocaml_options ~dynlink ~cps_stack ~wasi ~size ?effects () @ [ bc_path; "--split"; c_dir ]);
   let parts =
     Sys.readdir c_dir |> Array.to_list
     |> List.filter (fun f -> Filename.check_suffix f ".c")
@@ -947,6 +947,22 @@ let js_prims_c ~arity names =
     names;
   Buffer.contents b
 
+(* -Oz and -Os: a smaller program, with a runtime built for its size *)
+let small o = o.opt = "-Oz" || o.opt = "-Os"
+
+let small_runtime () =
+  let sysroot = !Env.sysroot_override and opt = Sys.getenv_opt "OCAML_EMCC_OPT" in
+  Env.sysroot_override := Some (Env.sysroot_file "small");
+  Unix.putenv "OCAML_EMCC_OPT" "-Oz";
+  Fun.protect
+    ~finally:(fun () ->
+      Env.sysroot_override := sysroot;
+      Unix.putenv "OCAML_EMCC_OPT" (Option.value opt ~default:""))
+    (fun () ->
+      if not (Env.toolchain_ready ()) then Env.log "no runtime built for size yet (-Oz), building it (once)";
+      Recipe.install "ocaml";
+      Env.sysroot_file "lib/libcamlrun.a")
+
 let run o =
   if not (Env.toolchain_ready ()) then
     Env.fail "no wasm runtime in %s, run `ocaml-emcc setup` first" (Env.sysroot ());
@@ -1000,7 +1016,7 @@ let run o =
   if o.dynlink && standalone then Env.fail "--dynlink: plugins are loaded by the JavaScript glue: link OUT.js, not a standalone .wasm";
   if o.threads then check_threads ~standalone o;
   if o.compiled then
-    check_c_of_ocaml_options (c_of_ocaml_options ~dynlink:o.dynlink ~cps_stack:o.cps_stack ~wasi:o.wasi ?effects:o.effects ());
+    check_c_of_ocaml_options (c_of_ocaml_options ~dynlink:o.dynlink ~cps_stack:o.cps_stack ~wasi:o.wasi ~size:(small o) ?effects:o.effects ());
   (* (compiled, c_of_ocaml warns of them itself) *)
   if !Env.target = "wasm32" && not o.compiled then warn_literals bc;
   if o.auto_deps then (Layouts.prune (); ignore (Layouts.ensure bc));
@@ -1026,7 +1042,7 @@ let run o =
   let prims_src = Filename.concat work "prims.c" in
   (* 3. libraries *)
   let libs = resolve_libs ~extra_dirs:o.lib_dirs ~auto_deps:o.auto_deps ~bc_path:o.bc bc in
-  let camlrun = Env.sysroot_file "lib/libcamlrun.a" in
+  let camlrun = if small o then small_runtime () else Env.sysroot_file "lib/libcamlrun.a" in
   let archives = List.map snd libs @ [ camlrun ] in
   (* the archives given with -l (paths, or -lX found in the lib dirs) *)
   let user_archives () =
@@ -1094,7 +1110,7 @@ let run o =
       (* (JSPI supports them) *)
       let tail_calls = o.tail_calls && not asyncify in
       if asyncify && o.tail_calls then Env.log "asyncify: compiled without wasm tail calls";
-      let c = compile_to_c ~dynlink:o.dynlink ~cps_stack:o.cps_stack ~wasi:o.wasi ?effects:o.effects ~emcc ~flags:(cflags @ [ o.opt ] @ inc) ~tail_calls ~work ~base o.bc in
+      let c = compile_to_c ~dynlink:o.dynlink ~cps_stack:o.cps_stack ~wasi:o.wasi ~size:(small o) ?effects:o.effects ~emcc ~flags:(cflags @ [ o.opt ] @ inc) ~tail_calls ~work ~base o.bc in
       if o.dynlink && o.effects = None && (not o.cps_stack) && c.c_effects = "double-translation" then
         Env.log "the program performs effects: compiled with double translation, as its plugins will be";
       Some c)
@@ -1238,6 +1254,14 @@ let run o =
       (* C++ exceptions (sysroots set up before it was a target flag) *)
       "-fwasm-exceptions";
     ]
+    (* (dlmalloc for plugins, whose exports are those of
+       emscripten_system_libs.  Closure's simple optimisations: its
+       advanced ones rename the properties of the objects of node and of
+       the program's JavaScript) *)
+    @ (if small o && not o.dynlink then [ "-sMALLOC=emmalloc" ] else [])
+    @
+    if small o && not standalone then [ "--closure"; "1"; "--closure-args=--compilation_level=SIMPLE_OPTIMIZATIONS" ]
+    else []
   in
   let defaults = List.filter (( <> ) "") defaults in
   (* the standard streams of node, as bytes (not for a standalone .wasm),

@@ -1,5 +1,12 @@
 ## Unreleased
 
+- `-O -Oz` (or `-Os`) links for size: a runtime compiled with `-Oz`
+  (built once, in `<sysroot>/small`), emmalloc, the JavaScript glue
+  minified by Closure (simple optimisations), no small functions from
+  c_of_ocaml. A hello world: 99 KB of `.wasm` and 62 KB of JavaScript
+  instead of 136 KB and 87 KB; a quarter less `.wasm` on the Ocsigen
+  benchmarks, for 0 to 10 % of speed. See [Smaller
+  programs](README.md#smaller-programs).
 - Plugins with C stubs load in a program linked with `-O -O3`, `-Os` or
   `-Oz`: emscripten's metadce removed the `__stack_pointer` they import
   from it ("could not load dynamic lib").
