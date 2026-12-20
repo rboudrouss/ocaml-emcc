@@ -1,4 +1,5 @@
 main
+depth 163840
 out/b.wasm: Failure c_of_ocaml: no implementation available for A
 loaded out/a.wasm
 loaded out/b.wasm

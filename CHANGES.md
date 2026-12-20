@@ -1,5 +1,9 @@
 ## Unreleased
 
+- Under node 24 and later, a program linked with `--dynlink` runs on
+  the large stack of its own, as one without plugins: its `main`, which
+  emscripten's main module takes from its imports, stayed on node's
+  stack (`Stack_overflow` after some 10 000 nested calls).
 - `-O -Oz` (or `-Os`) links for size: a runtime compiled with `-Oz`
   (built once, in `<sysroot>/small`), emmalloc, the JavaScript glue
   minified by Closure (simple optimisations), no small functions from

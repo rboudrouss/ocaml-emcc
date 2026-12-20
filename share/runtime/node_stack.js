@@ -69,6 +69,8 @@ if (typeof process == "object" && process.versions && process.versions.node) {
       Module["onRuntimeInitialized"] = (function (next) {
         return function () {
           _main = ocamlEmccMainOnStack(_main, ocamlEmccStackMb, ocamlEmccOverflow);
+          // (--dynlink, MAIN_MODULE: callMain takes main from wasmImports)
+          if (typeof wasmImports == "object" && wasmImports["main"]) wasmImports["main"] = _main;
           if (next) next();
         };
       })(Module["onRuntimeInitialized"]);
