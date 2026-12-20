@@ -118,8 +118,8 @@ dynlink   | main     |            | compiled                    | wasm32 wasm64 
 dyneffects | main    |            | compiled ocaml>=5           | wasm32 wasm64      |
 dyncps    | main     |            | compiled cps-stack-dynlink  | wasm32 wasm64      |
 dynbyte   | main     |            | interpreted                 | wasm32 wasm64      |
-dynarb    | main     |            | compiled                    | wasm32 wasm64      |
-dynarbwasm| main     |            | compiled ocaml>=5           | wasm32             |
+dynarb    | main     |            | compiled cooc-interpreter   | wasm32 wasm64      |
+dynarbwasm| main     |            | compiled ocaml>=5 cooc-lwasmc | wasm32             |
 dynthreads | main    |            | compiled                    | wasm32 wasm64      |
 dynjspi   | main     |            | compiled                    | wasm32 wasm64      |
 dynweb    | main     |            | compiled playwright         | wasm32 wasm64      |
@@ -179,6 +179,9 @@ has_pkg() {
     cps-stack-asyncify) has_pkg cps-stack && grep -qs camlc_cps_bounce_direct "$(command -v "${OCAML_EMCC_C_OF_OCAML:-c_of_ocaml}")" ;;
     # (the c_of_ocaml before 45c785ea refuses --cps-stack with --dynlink)
     cps-stack-dynlink) has_pkg cps-stack && ! grep -qs 'not supported with --dynlink and for plugins' "$(command -v "${OCAML_EMCC_C_OF_OCAML:-c_of_ocaml}")" ;;
+    # (--arbitrary-bytecode: a c_of_ocaml after 0.1.0)
+    cooc-interpreter) grep -qs CAMLC_INTERPRETER "$(command -v "${OCAML_EMCC_C_OF_OCAML:-c_of_ocaml}")" ;;
+    cooc-lwasmc) c=$(command -v "${OCAML_EMCC_C_OF_OCAML:-c_of_ocaml}") && { [ -f "${c%/*}/../share/c_of_ocaml/lwasmc.bc" ] || [ -f "${c%/*}/../lwasm-compiler/lwasmc.bc" ]; } ;;
     ocaml\>=*) [ "$(printf '%s\n' "${1#ocaml>=}" "$(ocamlc -vnum)" | sort -V | head -1)" = "${1#ocaml>=}" ] ;;
     # an archive (apron/ppl.cma: what the host's apron was built with)
     */*.cma) [ -f "$OPAM_SWITCH_PREFIX/lib/$1" ] ;;
