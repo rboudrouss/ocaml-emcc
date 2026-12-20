@@ -4,6 +4,10 @@
   `.cmo` files built by `ocamlc` alone, with OCaml's `Dynlink`. It links
   OCaml's interpreter, which runs them, calling the compiled code and
   called by it. Their C stubs load as for an interpreted program.
+- `--arbitrary-bytecode compiled` (experimental, OCaml 5, wasm32): the
+  program compiles the `.cma` and `.cmo` files it loads to wasm itself,
+  with the wasm backend of c_of_ocaml, vibe-coded and little tested, then
+  loads them as plugins (`Emcc_dynlink.loadfile` and `load_url`).
 - Under node 24 and later, a program linked with `--dynlink` runs on
   the large stack of its own, as one without plugins: its `main`, which
   emscripten's main module takes from its imports, stayed on node's

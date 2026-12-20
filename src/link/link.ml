@@ -22,8 +22,8 @@ type mode =
   | Node_rawfs  (** node only: real file system, .bc next to the .js *)
 
 (* --arbitrary-bytecode: the bytecode loaded at run time by a compiled
-   program, run by the interpreter *)
-type arbitrary_bytecode = Interpret_bytecode
+   program, run by the interpreter or compiled to wasm when loaded *)
+type arbitrary_bytecode = Interpret_bytecode | Compile_bytecode
 
 type opts = {
   bc : string;
@@ -466,6 +466,63 @@ let compile_to_c ?(dynlink = false) ?(cps_stack = false) ?(wasi = false) ?(size 
   let c_arities = Hashtbl.create 64 in
   List.iteri (fun i (_, a) -> Hashtbl.replace c_arities i a) m.prims;
   { c_objs; support_obj; cc; c_prims = List.map fst m.prims; c_arities; c_effects = m.effects; c_tail_calls = tail_calls }
+
+(* --arbitrary-bytecode compiled: the wasm backend of c_of_ocaml as a
+   function of the program, the bytecode program lwasmc.bc installed with
+   c_of_ocaml, compiled to wasm by itself next to OUT.js.  The program loads
+   it as a whole program, the first time it loads bytecode. *)
+let lwasmc_bytecode () =
+  let cooc = c_of_ocaml () in
+  let dir = Filename.dirname cooc in
+  let candidates =
+    [ Filename.concat dir "../share/c_of_ocaml/lwasmc.bc"; Filename.concat dir "../lwasm-compiler/lwasmc.bc" ]
+  in
+  match List.find_opt Sys.file_exists candidates with
+  | Some f -> f
+  | None -> Env.fail "--arbitrary-bytecode compiled: %s has no wasm backend (lwasmc.bc): a newer c_of_ocaml has it" cooc
+
+let check_compile_bytecode (o : opts) =
+  (match Option.map (fun v -> Scanf.sscanf v "%d" Fun.id) (Env.manifest "ocaml_version") with
+  | Some m when m < 5 ->
+      Env.fail "--arbitrary-bytecode compiled: the wasm backend of c_of_ocaml needs OCaml 5 (--arbitrary-bytecode interpreted does not)"
+  | _ -> ());
+  if !Env.target <> "wasm32" then Env.fail "--arbitrary-bytecode compiled: the wasm backend of c_of_ocaml is 32-bit (--target wasm32)";
+  if o.threads then Env.fail "--arbitrary-bytecode compiled: the wasm backend of c_of_ocaml supports programs without threads only";
+  if not o.tail_calls then Env.fail "--arbitrary-bytecode compiled: the wasm backend of c_of_ocaml needs wasm tail calls (no --no-tail-calls)";
+  Env.log
+    "warning: --arbitrary-bytecode compiled is experimental: the program compiles the bytecode it loads to wasm,\n\
+    \  in the program itself, with the wasm backend of c_of_ocaml, which was mostly written by an AI agent,\n\
+    \  is little tested and is not maintained as the rest of ocaml-emcc (--arbitrary-bytecode interpreted is)"
+
+type lwasmc = { lw_name : string; lw_options : string; lw_imports : string list }
+
+let compile_lwasmc ~effects ~cps_stack ~work ~out_dir ~base =
+  let bc = lwasmc_bytecode () in
+  let options = (if effects = "double-translation" then [ "double-translation" ] else []) @ if cps_stack then [ "cps-stack" ] else [] in
+  let flags = (if effects = "double-translation" then [ "--effects"; "double-translation" ] else []) @ if cps_stack then [ "--cps-stack" ] else [] in
+  let name = base ^ ".lwasmc.wasm" in
+  let out = Filename.concat out_dir name in
+  let stamp = Filename.concat work "lwasmc.flags" in
+  let key = String.concat "\n" (c_of_ocaml () :: bc :: flags) in
+  let up_to_date =
+    Sys.file_exists out && Sys.file_exists stamp && Compat.read_file stamp = key
+    && (Unix.stat out).Unix.st_mtime >= (Unix.stat bc).Unix.st_mtime
+  in
+  if not up_to_date then (
+    Env.log "compiling the wasm backend of c_of_ocaml for the bytecode the program loads (%s)" name;
+    Env.run_exn (c_of_ocaml ()) (flags @ [ bc; "-o"; out ]);
+    write_file stamp key);
+  let imports =
+    Wasm.imports out
+    |> List.filter_map (fun (m, f) ->
+           if (m = "env" || m = "GOT.func" || m = "GOT.mem")
+              && f <> "memory"
+              && not (Str_util.starts_with ~prefix:"__" f || Str_util.starts_with ~prefix:"ocaml_emcc_adapt__" f)
+           then Some f
+           else None)
+    |> List.sort_uniq compare
+  in
+  { lw_name = name; lw_options = String.concat " " options; lw_imports = imports }
 
 let rec mkdir_p d =
   if not (Sys.file_exists d) then (
@@ -1030,6 +1087,7 @@ let run o =
     | Some _ -> { o with dynlink = true }
   in
   let interpreter = o.arbitrary_bytecode = Some Interpret_bytecode in
+  if o.arbitrary_bytecode = Some Compile_bytecode then check_compile_bytecode o;
   if interpreter && not (List.mem_assoc "Dynlink" (Bytecode.crcs bc)) then
     Env.log "warning: --arbitrary-bytecode interpreted: %s does not link Dynlink (the dynlink library), which loads bytecode"
       (Filename.basename o.bc);
@@ -1163,6 +1221,13 @@ let run o =
       Some c)
     else None
   in
+  let lwasmc =
+    match (o.arbitrary_bytecode, compiled) with
+    | Some Compile_bytecode, Some c ->
+        if not c.c_tail_calls then Env.fail "--arbitrary-bytecode compiled: the wasm backend of c_of_ocaml needs wasm tail calls (no asyncify)";
+        Some (compile_lwasmc ~effects:c.c_effects ~cps_stack:o.cps_stack ~work ~out_dir ~base)
+    | _ -> None
+  in
   let dynlink_objs =
     lazy
       (if not (uses_runtime "dynlink" bc || o.dynlink) then []
@@ -1178,6 +1243,9 @@ let run o =
                  | Some c when c.c_effects = "double-translation" -> [ "-DOCAML_EMCC_DOUBLE_TRANSLATION" ]
                  | _ -> [])
                @ (if compiled <> None && o.cps_stack then [ "-DOCAML_EMCC_CPS_STACK" ] else [])
+               @ (match lwasmc with
+                 | Some l -> [ Printf.sprintf "-DOCAML_EMCC_LWASMC=\"%s\"" l.lw_name; Printf.sprintf "-DOCAML_EMCC_LWASMC_OPTIONS=\"%s\"" l.lw_options ]
+                 | None -> [])
                @ (match compiled with Some c when not c.c_tail_calls -> [ "-DOCAML_EMCC_NO_TAIL_CALLS" ] | _ -> [])
                @ if o.threads then [ "-DOCAML_EMCC_THREADS" ] else []) ])
   in
@@ -1475,6 +1543,21 @@ let run o =
         ~archives:(archives @ user_archives () @ flag_archives @ emscripten_system_libs ())
       (* (renamed by --wrap, interpreted) *)
       |> List.filter (fun s -> (o.compiled && not interpreter) || not (s = "dlopen" || s = "dlerror"))
+    in
+    (* (what the wasm backend imports, linked in for it) *)
+    let exports =
+      match lwasmc with
+      | None -> exports
+      | Some l ->
+          let have = Hashtbl.create 4096 in
+          List.iter (fun s -> Hashtbl.replace have s ()) exports;
+          let defined = defined_symbols (program_objs @ exported @ archives @ user_archives () @ flag_archives) in
+          let needed = List.filter (fun s -> not (Hashtbl.mem have s)) l.lw_imports in
+          let found, missing = List.partition (Hashtbl.mem defined) needed in
+          if missing <> [] then
+            Env.log "warning: %d symbol(s) the wasm backend of c_of_ocaml imports are not in the program: %s" (List.length missing)
+              (String.concat " " missing);
+          exports @ found
     in
     Env.log "--dynlink: a main module exporting %d symbols for its plugins" (List.length exports);
     (* (__stack_pointer, which emscripten exports for a main module but

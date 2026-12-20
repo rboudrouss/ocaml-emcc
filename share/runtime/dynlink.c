@@ -158,6 +158,216 @@ CAMLprim value caml_emcc_dynlink_open_async(value url, value k)
   return Val_unit;
 }
 
+#ifdef OCAML_EMCC_LWASMC
+
+/* --arbitrary-bytecode compiled: the wasm backend of c_of_ocaml, a whole
+   program compiled to wasm by itself (OCAML_EMCC_LWASMC, next to the
+   program), compiles the bytecode Emcc_dynlink loads to a plugin.  Its
+   standard library is its own: its domain-local state and its predefined
+   exceptions, which its initialization writes to the global data, are
+   swapped in during its calls, and the named values its initialization
+   registers again ("Pervasives.do_at_exit"...) are restored. */
+
+EM_JS_DEPS(ocaml_emcc_lwasmc, "$stringToNewUTF8,$UTF8ToString");
+
+EM_JS(char *, ocaml_emcc_locate_file, (const char *name), {
+  return stringToNewUTF8(locateFile(UTF8ToString(name)));
+});
+
+extern value caml_domain_dls_get(value);
+extern value caml_domain_dls_set(value);
+extern value caml_register_named_value(value, value);
+extern value caml_global_data;
+
+#define PREDEFINED_EXCEPTIONS 12
+
+static value get_predefined(void)
+{
+  value r = caml_alloc_tuple(PREDEFINED_EXCEPTIONS);
+  for (int i = 0; i < PREDEFINED_EXCEPTIONS; i++) caml_initialize(&Field(r, i), Field(caml_global_data, i));
+  return r;
+}
+
+static void set_predefined(value v)
+{
+  for (int i = 0; i < PREDEFINED_EXCEPTIONS; i++) caml_modify(&Field(caml_global_data, i), Field(v, i));
+}
+
+CAMLprim value caml_emcc_dynlink_compiler_file(value unit)
+{
+  char *p = ocaml_emcc_locate_file(OCAML_EMCC_LWASMC);
+  value r = caml_copy_string(p);
+  (void)unit;
+  free(p);
+  return r;
+}
+
+CAMLprim value caml_emcc_dynlink_open(value path)
+{
+  void *h = dlopen(String_val(path), RTLD_NOW | RTLD_LOCAL);
+  if (h == NULL) fail_dl("loadfile", String_val(path));
+  return caml_copy_nativeint((intnat)(uintptr_t)h);
+}
+
+static value compiler_fn = Val_unit, compiler_dls = Val_unit, compiler_exns = Val_unit;
+
+struct saved_state {
+  int n, size;
+  char **names;
+  value *values;
+  value dls, exns;
+};
+
+static struct saved_state *saving;
+
+static void save_name(const value *v, char *name)
+{
+  (void)v;
+  if (saving->n == saving->size) {
+    saving->size = 2 * saving->size + 16;
+    saving->names = realloc(saving->names, saving->size * sizeof(char *));
+    if (saving->names == NULL) caml_fatal_error("Emcc_dynlink: out of memory");
+  }
+  saving->names[saving->n++] = strdup(name);
+}
+
+CAMLprim value caml_emcc_dynlink_save_state(value unit)
+{
+  struct saved_state *s = calloc(1, sizeof(struct saved_state));
+  (void)unit;
+  if (s == NULL) caml_raise_out_of_memory();
+  saving = s;
+  caml_iterate_named_values(save_name);
+  s->values = calloc(s->n + 1, sizeof(value));
+  if (s->values == NULL) caml_raise_out_of_memory();
+  for (int i = 0; i < s->n; i++) {
+    s->values[i] = *caml_named_value(s->names[i]);
+    caml_register_generational_global_root(&s->values[i]);
+  }
+  s->dls = caml_domain_dls_get(Val_unit);
+  caml_register_generational_global_root(&s->dls);
+  s->exns = get_predefined();
+  caml_register_generational_global_root(&s->exns);
+  return caml_copy_nativeint((intnat)(uintptr_t)s);
+}
+
+CAMLprim value caml_emcc_dynlink_restore_state(value vs)
+{
+  CAMLparam1(vs);
+  CAMLlocal1(name);
+  struct saved_state *s = (struct saved_state *)(uintptr_t)Nativeint_val(vs);
+  const value *f = caml_named_value("c_of_ocaml.lwasm_compile");
+  if (f != NULL) {
+    if (compiler_fn == Val_unit) {
+      caml_register_generational_global_root(&compiler_fn);
+      caml_register_generational_global_root(&compiler_dls);
+      caml_register_generational_global_root(&compiler_exns);
+    }
+    caml_modify_generational_global_root(&compiler_fn, *f);
+    caml_modify_generational_global_root(&compiler_dls, caml_domain_dls_get(Val_unit));
+    caml_modify_generational_global_root(&compiler_exns, get_predefined());
+  }
+  caml_domain_dls_set(s->dls);
+  set_predefined(s->exns);
+  for (int i = 0; i < s->n; i++) {
+    name = caml_copy_string(s->names[i]);
+    caml_register_named_value(name, s->values[i]);
+    caml_remove_generational_global_root(&s->values[i]);
+    free(s->names[i]);
+  }
+  caml_remove_generational_global_root(&s->dls);
+  caml_remove_generational_global_root(&s->exns);
+  free(s->names);
+  free(s->values);
+  free(s);
+  CAMLreturn(Val_unit);
+}
+
+CAMLprim value caml_emcc_dynlink_compile(value input, value output)
+{
+  CAMLparam2(input, output);
+  CAMLlocal4(opts, host, host_exns, r);
+  value res;
+  int exn;
+  if (compiler_fn == Val_unit) caml_failwith("Emcc_dynlink: the compiler of bytecode did not start");
+  opts = caml_copy_string(OCAML_EMCC_LWASMC_OPTIONS);
+  host = caml_domain_dls_get(Val_unit);
+  host_exns = get_predefined();
+  caml_domain_dls_set(compiler_dls);
+  set_predefined(compiler_exns);
+  res = caml_callback3_exn(compiler_fn, input, output, opts);
+  exn = Is_exception_result(res);
+  r = exn ? Extract_exception(res) : res;
+  caml_modify_generational_global_root(&compiler_dls, caml_domain_dls_get(Val_unit));
+  caml_domain_dls_set(host);
+  set_predefined(host_exns);
+  if (exn) caml_raise(r);
+  if (caml_string_length(r) > 0) {
+    char buf[2048];
+    snprintf(buf, sizeof buf, "Emcc_dynlink: compiling %s to wasm: %s", String_val(input), String_val(r));
+    caml_failwith(buf);
+  }
+  CAMLreturn(Val_unit);
+}
+
+/* Fetches URL to the file PATH, then calls the continuation with Ok () or
+   Error message */
+struct fetch {
+  value *cell;
+  char *path;
+};
+
+static void fetch_done(struct fetch *f, const char *error)
+{
+  CAMLparam0();
+  CAMLlocal2(r, s);
+  value *cell = f->cell;
+  if (error == NULL) {
+    r = caml_alloc_small(1, 0); /* Ok () */
+    Field(r, 0) = Val_unit;
+  } else {
+    char buf[1024];
+    snprintf(buf, sizeof buf, "%s %s", error, f->path);
+    s = caml_copy_string(buf);
+    r = caml_alloc_small(1, 1); /* Error */
+    Field(r, 0) = s;
+  }
+  free(f->path);
+  free(f);
+  resume(cell, r);
+  CAMLreturn0;
+}
+
+static void fetched(void *arg, void *buf, int size)
+{
+  struct fetch *f = arg;
+  FILE *o = fopen(f->path, "wb");
+  int ok = o != NULL && fwrite(buf, 1, size, o) == (size_t)size;
+  if (o != NULL && fclose(o) != 0) ok = 0;
+  fetch_done(f, ok ? NULL : "cannot write");
+}
+
+static void fetch_failed(void *arg)
+{
+  fetch_done(arg, "cannot fetch it to");
+}
+
+CAMLprim value caml_emcc_dynlink_fetch_async(value url, value path, value k)
+{
+  struct fetch *f = malloc(sizeof(struct fetch));
+  if (f == NULL) caml_raise_out_of_memory();
+  f->cell = malloc(sizeof(value));
+  f->path = strdup(String_val(path));
+  if (f->cell == NULL || f->path == NULL) caml_raise_out_of_memory();
+  *f->cell = k;
+  caml_register_generational_global_root(f->cell);
+  ocaml_emcc_dynlink_pending++;
+  emscripten_async_wget_data(String_val(url), f, fetched, fetch_failed);
+  return Val_unit;
+}
+
+#endif
+
 #else
 
 static void no_dynlink(void)
@@ -172,6 +382,22 @@ static void no_dynlink(void)
 CAMLprim value caml_emcc_dynlink_loadfile(value path) { (void)path; no_dynlink(); return Val_unit; }
 CAMLprim value caml_emcc_dynlink_run(value h) { (void)h; no_dynlink(); return Val_unit; }
 CAMLprim value caml_emcc_dynlink_open_async(value url, value k) { (void)url; (void)k; no_dynlink(); return Val_unit; }
+
+#endif
+
+#ifndef OCAML_EMCC_LWASMC
+
+static void no_compiler(void)
+{
+  caml_failwith("Emcc_dynlink: the program does not compile bytecode (ocaml-emcc link --arbitrary-bytecode compiled)");
+}
+
+CAMLprim value caml_emcc_dynlink_compiler_file(value unit) { (void)unit; no_compiler(); return Val_unit; }
+CAMLprim value caml_emcc_dynlink_open(value path) { (void)path; no_compiler(); return Val_unit; }
+CAMLprim value caml_emcc_dynlink_save_state(value unit) { (void)unit; no_compiler(); return Val_unit; }
+CAMLprim value caml_emcc_dynlink_restore_state(value s) { (void)s; no_compiler(); return Val_unit; }
+CAMLprim value caml_emcc_dynlink_compile(value input, value output) { (void)input; (void)output; no_compiler(); return Val_unit; }
+CAMLprim value caml_emcc_dynlink_fetch_async(value url, value path, value k) { (void)url; (void)path; (void)k; no_compiler(); return Val_unit; }
 
 #endif
 

@@ -63,6 +63,7 @@ stopped, and its test fails.
 | `dynthreads` | plugins of a program with threads (`threads: yes`): a plugin linked for its shared memory (`plugin --main`) starting threads while it loads, the program's threads running the plugins' code, a second plugin loaded by `load_url`, whose callback runs after `main` |
 | `dynbyte`   | interpreted: OCaml's `Dynlink` loading bytecode plugins (a `.cmo`, a `.cma`, errors), with C stubs of their own as wasm `dllX.so` (`plugin --interpreted`), a host `dllX.so` on Dynlink's path, `str.cma` in a program without `Str`, a plugin whose wasm stubs are missing |
 | `dynarb`    | `--arbitrary-bytecode interpreted`: OCaml's `Dynlink` in a compiled program loading the bytecode of `dynbyte`, and bytecode calling the program and called by it (closures both ways, exceptions across, the GC, nested calls) |
+| `dynarbwasm` | `--arbitrary-bytecode compiled` (experimental): `Emcc_dynlink` compiling and loading the bytecode of `dynarb` (a `.cmo`, a `.cma`, errors) from files and with `load_url` |
 | `dynweb`    | the plugins of `dynlink` fetched by a web page in headless Chromium (`load_url`) |
 | `jsoo`      | js_of_ocaml's library and ppx under node: properties, methods, strings, numbers, arrays, callbacks, OCaml values and exceptions through JavaScript, JavaScript errors, typed arrays, timers and promises after the main program |
 | `jsprims`   | primitives implemented in a JavaScript file (`js-files:` in `ocaml-emcc.conf`) |

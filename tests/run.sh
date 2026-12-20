@@ -119,6 +119,7 @@ dyneffects | main    |            | compiled ocaml>=5           | wasm32 wasm64 
 dyncps    | main     |            | compiled cps-stack-dynlink  | wasm32 wasm64      |
 dynbyte   | main     |            | interpreted                 | wasm32 wasm64      |
 dynarb    | main     |            | compiled                    | wasm32 wasm64      |
+dynarbwasm| main     |            | compiled ocaml>=5           | wasm32             |
 dynthreads | main    |            | compiled                    | wasm32 wasm64      |
 dynjspi   | main     |            | compiled                    | wasm32 wasm64      |
 dynweb    | main     |            | compiled playwright         | wasm32 wasm64      |
@@ -150,7 +151,8 @@ owi       | ow       |            | compiled owi                | wasi          
 # depgraph needs its package installed: opam install ./tests/depgraph/pkg
 # dynlink, dyneffects, dyncps, dynthreads and dynweb (plugins) are for the
 # compiled mode only, dynbyte (Dynlink's) for the interpreted one, dynarb
-# (Dynlink's, --arbitrary-bytecode interpreted) for the compiled one.
+# (Dynlink's, --arbitrary-bytecode interpreted) and dynarbwasm
+# (Emcc_dynlink's, --arbitrary-bytecode compiled) for the compiled one.
 # threads and domains (--threads) under --wasi need a wasmtime with
 # wasi-threads ($WASMTIME_THREADS, <= 46); threadsweb runs threads in
 # Chromium, as jsdom.  Compiled: c_of_ocaml 69880cea or later.

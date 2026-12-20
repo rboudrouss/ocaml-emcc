@@ -242,7 +242,8 @@ let compiled_flag = ref None
 
 let arbitrary_bytecode = function
   | "interpreted" -> Link.Interpret_bytecode
-  | m -> Env.fail "--arbitrary-bytecode %s: interpreted" m
+  | "compiled" -> Link.Compile_bytecode
+  | m -> Env.fail "--arbitrary-bytecode %s: interpreted or compiled" m
 
 (* Options shared by `link` and `build`; [extra] handles command-specific
    ones, positional arguments are returned in order. *)

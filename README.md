@@ -129,7 +129,7 @@ differs.
 | link time | about 1.5 times longer (the generated C is compiled) | |
 | tested | the whole test suite, in CI (OCaml 4.14 and 5.5, wasm32, wasm64, WASI) | in CI, threads, sockets and Jane Street's libraries only |
 | effect handlers (OCaml 5) | yes (c_of_ocaml's double translation, chosen per program, see `--effects`) | yes |
-| plugins | `Emcc_dynlink` (`ocaml-emcc plugin`), and bytecode with [`--arbitrary-bytecode interpreted`](#bytecode-in-a-compiled-program) | OCaml's `Dynlink`, of bytecode (see [Plugins](#plugins)) |
+| plugins | `Emcc_dynlink` (`ocaml-emcc plugin`), and bytecode with [`--arbitrary-bytecode`](#bytecode-in-a-compiled-program) | OCaml's `Dynlink`, of bytecode (see [Plugins](#plugins)) |
 | threads, domains, js_of_ocaml's library, WASI | yes | yes |
 | wasm tail calls | enabled by default, can be disabled using `--no-tail-calls` but might need [`--jspi` or `--cps-stack`](#deep-recursion-in-a-browser) | not needed |
 | deep recursion | the engine's stack: 1 GB under node, 500 KB to 1 MB in browsers, without limit with [`--jspi` or `--cps-stack`](#deep-recursion-in-a-browser) | the interpreter's own stack, as natively |
@@ -228,7 +228,7 @@ needed.
 | `--effects MODE` | effect handlers of the compiled code, `double-translation` or `disabled` | the default (double translation when the program's code performs effects, or with `--cps-stack`) is right unless plugins perform effects through a program performing none, see [Plugins](#plugins) |
 | `--threads` | `Thread.create` and `Domain.spawn` start real threads | a program with threads or domains, see [Threads](#threads) |
 | `--dynlink` | a program loading plugins (implied when it links `Emcc_dynlink`) | see [Plugins](#plugins) |
-| `--arbitrary-bytecode interpreted` | compiled, the program loads `.cma` and `.cmo` files with `Dynlink`, implies `--dynlink` | see [Bytecode in a compiled program](#bytecode-in-a-compiled-program) |
+| `--arbitrary-bytecode MODE` | compiled, the program loads `.cma` and `.cmo` files, `interpreted` or `compiled` (experimental), implies `--dynlink` | see [Bytecode in a compiled program](#bytecode-in-a-compiled-program) |
 | `--jspi` | links with JSPI (`-sJSPI`), with an asynchronous `main` and, compiled, deep recursions on new stacks | deep recursion in browsers that have JSPI, or instead of `-sASYNCIFY`, see [Deep recursion in a browser](#deep-recursion-in-a-browser) |
 | `--cps-stack` | compiled, deep recursions go on in CPS on the heap (a bigger program) | deep recursion in every browser, see [Deep recursion in a browser](#deep-recursion-in-a-browser) |
 | `--no-tail-calls` | compiled without wasm tail calls (implied by `-sASYNCIFY`) | only for browsers without them (Safari < 18.2, Firefox < 121, Chrome < 112), with `--cps-stack` for deep recursions, see [The compiled mode](#the-compiled-mode) |
@@ -784,26 +784,38 @@ ocaml-emcc plugin cst.cma --main app.js -o stublibs   # stublibs/dllcst.so, from
 
 ### Bytecode in a compiled program
 
-A compiled program linked with `--arbitrary-bytecode interpreted` loads
-`.cmo` and `.cma` files built by `ocamlc` alone, with OCaml's `Dynlink`:
-plugins its users write, or libraries loaded from their `.cma`
-(`tests/dynarb`). It links OCaml's bytecode interpreter, which runs the
-bytecode, calling the compiled code and called by it. It implies
-`--dynlink`, and its bytecode is linked with `-linkall` too.
+A compiled program linked with `--arbitrary-bytecode MODE` loads `.cmo`
+and `.cma` files built by `ocamlc` alone: plugins its users write, or
+libraries loaded from their `.cma`. It implies `--dynlink`, and its bytecode
+is linked with `-linkall` too.
+
+| | `interpreted` | `compiled` (experimental) |
+|-|---------------|---------------------------|
+| how | the program links OCaml's bytecode interpreter, which runs the bytecode, calling the compiled code and called by it | the program compiles the bytecode to wasm itself, in the browser or under node, with the wasm backend of c_of_ocaml, then loads it as a plugin |
+| loaded with | OCaml's `Dynlink` (`tests/dynarb`) | `Emcc_dynlink.loadfile` and `load_url` (`tests/dynarbwasm`) |
+| the loaded code | interpreted | compiled |
+| costs | the interpreter, in the program | `OUT.lwasmc.wasm` next to the program, the compiler, fetched and started by the first bytecode loaded, then the compilation of each file |
+| C stubs of the bytecode | wasm `dllX.so`, from `plugin --interpreted --main` (see above) | none, the bytecode calls the primitives of the program only |
+| needs | the compiled mode | OCaml 5, wasm32, wasm tail calls, no threads, a c_of_ocaml with its wasm backend |
+| maintained | yes | no: c_of_ocaml's wasm backend is vibe-coded, little tested and not maintained as carefully |
 
 ```sh
 ocaml-emcc build app.js --arbitrary-bytecode interpreted   # Dynlink.loadfile "lib.cma"
+ocaml-emcc build app.js --arbitrary-bytecode compiled      # Emcc_dynlink.load_url "lib.cma" k
 ```
 
 - The bytecode is checked as `Dynlink` checks it: the interfaces of the
   modules it uses, and the modules it defines, which must not be loaded
   already.
-- Its C stubs load as for an interpreted program, wasm `dllX.so` built
-  by `plugin --interpreted --main` (see above).
-- A call from the bytecode to the compiled code, or back, nests a run of
-  the interpreter on the engine's stack. Recursions going through both
-  are limited by it, even with `--jspi` or `--cps-stack`, as are
-  recursions through C callbacks.
+- Interpreted: a call from the bytecode to the compiled code, or back,
+  nests a run of the interpreter on the engine's stack. Recursions going
+  through both are limited by it, even with `--jspi` or `--cps-stack`, as
+  are recursions through C callbacks.
+- Compiled: the compiler is an OCaml program of its own, with its own
+  standard library, which `link` compiles to `OUT.lwasmc.wasm` (longer the
+  first time). The bytecode is compiled with the effects and `--cps-stack`
+  of the program. A primitive it calls that the program does not have
+  raises `Failure` when called.
 
 ## Threads
 
