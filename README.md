@@ -129,7 +129,7 @@ differs.
 | link time | about 1.5 times longer (the generated C is compiled) | |
 | tested | the whole test suite, in CI (OCaml 4.14 and 5.5, wasm32, wasm64, WASI) | in CI, threads, sockets and Jane Street's libraries only |
 | effect handlers (OCaml 5) | yes (c_of_ocaml's double translation, chosen per program, see `--effects`) | yes |
-| plugins | `Emcc_dynlink` (`ocaml-emcc plugin`) | OCaml's `Dynlink`, of bytecode (see [Plugins](#plugins)) |
+| plugins | `Emcc_dynlink` (`ocaml-emcc plugin`), and bytecode with [`--arbitrary-bytecode interpreted`](#bytecode-in-a-compiled-program) | OCaml's `Dynlink`, of bytecode (see [Plugins](#plugins)) |
 | threads, domains, js_of_ocaml's library, WASI | yes | yes |
 | wasm tail calls | enabled by default, can be disabled using `--no-tail-calls` but might need [`--jspi` or `--cps-stack`](#deep-recursion-in-a-browser) | not needed |
 | deep recursion | the engine's stack: 1 GB under node, 500 KB to 1 MB in browsers, without limit with [`--jspi` or `--cps-stack`](#deep-recursion-in-a-browser) | the interpreter's own stack, as natively |
@@ -228,6 +228,7 @@ needed.
 | `--effects MODE` | effect handlers of the compiled code, `double-translation` or `disabled` | the default (double translation when the program's code performs effects, or with `--cps-stack`) is right unless plugins perform effects through a program performing none, see [Plugins](#plugins) |
 | `--threads` | `Thread.create` and `Domain.spawn` start real threads | a program with threads or domains, see [Threads](#threads) |
 | `--dynlink` | a program loading plugins (implied when it links `Emcc_dynlink`) | see [Plugins](#plugins) |
+| `--arbitrary-bytecode interpreted` | compiled, the program loads `.cma` and `.cmo` files with `Dynlink`, implies `--dynlink` | see [Bytecode in a compiled program](#bytecode-in-a-compiled-program) |
 | `--jspi` | links with JSPI (`-sJSPI`), with an asynchronous `main` and, compiled, deep recursions on new stacks | deep recursion in browsers that have JSPI, or instead of `-sASYNCIFY`, see [Deep recursion in a browser](#deep-recursion-in-a-browser) |
 | `--cps-stack` | compiled, deep recursions go on in CPS on the heap (a bigger program) | deep recursion in every browser, see [Deep recursion in a browser](#deep-recursion-in-a-browser) |
 | `--no-tail-calls` | compiled without wasm tail calls (implied by `-sASYNCIFY`) | only for browsers without them (Safari < 18.2, Firefox < 121, Chrome < 112), with `--cps-stack` for deep recursions, see [The compiled mode](#the-compiled-mode) |
@@ -290,6 +291,7 @@ directory upwards. Every field is optional.
 | `wasix:` | `--wasi` links with `--wasix` | `wasix: yes` |
 | `owi:` | `--wasi` links with `--owi` | `owi: yes` |
 | `interpreted:` | link with `--interpreted` (`--compiled` overrides it) | `interpreted: yes` |
+| `arbitrary-bytecode:` | link with `--arbitrary-bytecode` | `arbitrary-bytecode: interpreted` |
 
 Emscripten link flags come from `link-flags:`, `$OCAML_EMCC_LDFLAGS`,
 `--emcc-flag F`, then the arguments after `--`, in increasing precedence
@@ -779,6 +781,29 @@ ocaml-emcc plugin cst.cma --main app.js -o stublibs   # stublibs/dllcst.so, from
   them in emscripten's file system (`--preload-file`).
 - The C a plugin calls and does not link (libc's functions the program
   does not use) is missing, which `--main` checks.
+
+### Bytecode in a compiled program
+
+A compiled program linked with `--arbitrary-bytecode interpreted` loads
+`.cmo` and `.cma` files built by `ocamlc` alone, with OCaml's `Dynlink`:
+plugins its users write, or libraries loaded from their `.cma`
+(`tests/dynarb`). It links OCaml's bytecode interpreter, which runs the
+bytecode, calling the compiled code and called by it. It implies
+`--dynlink`, and its bytecode is linked with `-linkall` too.
+
+```sh
+ocaml-emcc build app.js --arbitrary-bytecode interpreted   # Dynlink.loadfile "lib.cma"
+```
+
+- The bytecode is checked as `Dynlink` checks it: the interfaces of the
+  modules it uses, and the modules it defines, which must not be loaded
+  already.
+- Its C stubs load as for an interpreted program, wasm `dllX.so` built
+  by `plugin --interpreted --main` (see above).
+- A call from the bytecode to the compiled code, or back, nests a run of
+  the interpreter on the engine's stack. Recursions going through both
+  are limited by it, even with `--jspi` or `--cps-stack`, as are
+  recursions through C callbacks.
 
 ## Threads
 

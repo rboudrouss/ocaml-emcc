@@ -21,6 +21,10 @@ type mode =
   | Preload  (** bytecode in a separate .data file (MEMFS) *)
   | Node_rawfs  (** node only: real file system, .bc next to the .js *)
 
+(* --arbitrary-bytecode: the bytecode loaded at run time by a compiled
+   program, run by the interpreter *)
+type arbitrary_bytecode = Interpret_bytecode
+
 type opts = {
   bc : string;
   output : string;
@@ -44,6 +48,7 @@ type opts = {
   jspi : bool;  (** JSPI (-sJSPI): an asynchronous main; compiled, deep recursions on new stacks *)
   cps_stack : bool;  (** compiled: deep recursions go on in CPS, on the heap (c_of_ocaml's --cps-stack) *)
   tail_calls : bool;  (** compiled: wasm tail calls (emcc's -mtail-call), unless --no-tail-calls or asyncify *)
+  arbitrary_bytecode : arbitrary_bytecode option;  (** compiled: Dynlink loads bytecode *)
 }
 
 (* C prototype of a primitive as the interpreter calls it. *)
@@ -53,6 +58,26 @@ let call_proto arity =
   | k -> String.concat ", " (List.init k (fun _ -> "value"))
 
 let adapter_name p = "ocaml_emcc_adapt__" ^ p
+
+(* The primitives of the compiled code, then those of the bytecode it does
+   not call (--arbitrary-bytecode interpreted: the table of the
+   interpreter), with their arities by index *)
+let merge_prims (prims1, arities1) (prims2, arities2) =
+  let arity_of prims arities =
+    let h = Hashtbl.create 256 in
+    List.iteri (fun i p -> Option.iter (Hashtbl.replace h p) (Hashtbl.find_opt arities i)) prims;
+    h
+  in
+  let a1 = arity_of prims1 arities1 and a2 = arity_of prims2 arities2 in
+  let prims = prims1 @ List.filter (fun p -> not (List.mem p prims1)) prims2 in
+  let arities = Hashtbl.create 256 in
+  List.iteri
+    (fun i p ->
+      match Hashtbl.find_opt a1 p with
+      | Some a -> Hashtbl.replace arities i a
+      | None -> Option.iter (Hashtbl.replace arities i) (Hashtbl.find_opt a2 p))
+    prims;
+  (prims, arities)
 
 (* The table of primitives.  Each primitive called by the bytecode is
    declared with the prototype of its call site.  A wasm call_indirect traps
@@ -380,11 +405,13 @@ let check_c_of_ocaml_options opts =
 (* PROG.bc -> PROG.c (c_of_ocaml), compiled with the runtime support of the
    generated code (camlc.h, camlc_runtime.c, whose camlc_main main.c
    calls), to be linked with libcamlrun.a: its interpreter is not used. *)
-let compile_to_c ?(dynlink = false) ?(cps_stack = false) ?(wasi = false) ?(size = false) ?effects ~emcc ~flags ~tail_calls ~work ~base bc_path =
+let compile_to_c ?(dynlink = false) ?(cps_stack = false) ?(wasi = false) ?(size = false) ?(interpreter = false) ?effects ~emcc ~flags ~tail_calls ~work ~base bc_path =
   let cooc = c_of_ocaml () in
   let support = Filename.concat work "c_of_ocaml" in
   if not (Sys.file_exists support) then Unix.mkdir support 0o755;
   Env.run_exn cooc [ "--runtime-files"; support ];
+  if interpreter && Str_util.find (Compat.read_file (Filename.concat support "camlc_runtime.c")) "CAMLC_INTERPRETER" = None then
+    Env.fail "--arbitrary-bytecode interpreted: %s predates it (a newer c_of_ocaml has it)" cooc;
   (* the C code in parts, compiled separately: DIR/part0.c (static data,
      tables, the declarations of the primitives), DIR/part1.c, ..., and
      DIR/manifest *)
@@ -408,8 +435,11 @@ let compile_to_c ?(dynlink = false) ?(cps_stack = false) ?(wasi = false) ?(size 
     @ [ "-I" ^ support ]
   in
   let support_obj = Filename.concat work "camlc_runtime.o" in
-  (* (started by main.c) *)
-  Env.run_exn emcc (flags @ [ "-DCAMLC_NO_MAIN"; "-c"; Filename.concat support "camlc_runtime.c"; "-o"; support_obj ]);
+  (* (started by main.c; with the interpreter, which runs the bytecode
+     Dynlink loads) *)
+  Env.run_exn emcc
+    (flags @ [ "-DCAMLC_NO_MAIN" ] @ (if interpreter then [ "-DCAMLC_INTERPRETER" ] else [])
+    @ [ "-c"; Filename.concat support "camlc_runtime.c"; "-o"; support_obj ]);
   (* c_of_ocaml does not rewrite the parts left unchanged: they are not
      compiled again if their flags are the same (PART.flags). The others
      are compiled in parallel ($OCAML_EMCC_JOBS at a time, default the
@@ -991,6 +1021,18 @@ let run o =
       { o with dynlink = true })
     else o
   in
+  let o =
+    match o.arbitrary_bytecode with
+    | None -> o
+    | Some _ when not o.compiled ->
+        Env.fail "--arbitrary-bytecode is for the compiled mode: an interpreted program loads bytecode with Dynlink"
+    | Some _ when standalone -> Env.fail "--arbitrary-bytecode: bytecode is loaded through the JavaScript glue: link OUT.js, not a standalone .wasm"
+    | Some _ -> { o with dynlink = true }
+  in
+  let interpreter = o.arbitrary_bytecode = Some Interpret_bytecode in
+  if interpreter && not (List.mem_assoc "Dynlink" (Bytecode.crcs bc)) then
+    Env.log "warning: --arbitrary-bytecode interpreted: %s does not link Dynlink (the dynlink library), which loads bytecode"
+      (Filename.basename o.bc);
   if o.wasi && not standalone then Env.fail "--wasi makes a WASI module: the output must be OUT.wasm (not %s)" o.output;
   if o.owi && o.threads then Env.fail "--owi: owi runs a single thread, a program with threads is not supported (--threads, or threads: yes in ocaml-emcc.conf)";
   if o.owi && o.wasix then Env.fail "--owi: owi has no sockets (--wasix)";
@@ -1045,6 +1087,9 @@ let run o =
   (* 3. libraries *)
   let libs = resolve_libs ~extra_dirs:o.lib_dirs ~auto_deps:o.auto_deps ~bc_path:o.bc bc in
   let camlrun = if small o then small_runtime () else Env.sysroot_file "lib/libcamlrun.a" in
+  if interpreter && not (Hashtbl.mem (defined_symbols [ camlrun ]) "caml_compiled_apply_hook") then
+    Env.fail "--arbitrary-bytecode interpreted: the wasm runtime of %s predates it, rebuild it with:\n\
+             \  ocaml-emcc install --force ocaml" (Env.sysroot ());
   let archives = List.map snd libs @ [ camlrun ] in
   (* the archives given with -l (paths, or -lX found in the lib dirs) *)
   let user_archives () =
@@ -1112,7 +1157,7 @@ let run o =
       (* (JSPI supports them) *)
       let tail_calls = o.tail_calls && not asyncify in
       if asyncify && o.tail_calls then Env.log "asyncify: compiled without wasm tail calls";
-      let c = compile_to_c ~dynlink:o.dynlink ~cps_stack:o.cps_stack ~wasi:o.wasi ~size:(small o) ?effects:o.effects ~emcc ~flags:(cflags @ [ o.opt ] @ inc) ~tail_calls ~work ~base o.bc in
+      let c = compile_to_c ~dynlink:o.dynlink ~cps_stack:o.cps_stack ~wasi:o.wasi ~size:(small o) ~interpreter ?effects:o.effects ~emcc ~flags:(cflags @ [ o.opt ] @ inc) ~tail_calls ~work ~base o.bc in
       if o.dynlink && o.effects = None && (not o.cps_stack) && c.c_effects = "double-translation" then
         Env.log "the program performs effects: compiled with double translation, as its plugins will be";
       Some c)
@@ -1126,7 +1171,7 @@ let run o =
              ~flags:
                (Env.manifest_flags "cflags" @ [ o.opt; "-I" ^ Env.sysroot_file "lib/ocaml" ]
                @ (if o.dynlink && o.compiled then [ "-DOCAML_EMCC_DYNLINK" ] else [])
-               @ (if o.dynlink && not o.compiled then [ "-DOCAML_EMCC_BYTECODE_DLLS" ] else [])
+               @ (if o.dynlink && ((not o.compiled) || interpreter) then [ "-DOCAML_EMCC_BYTECODE_DLLS" ] else [])
                @ (* (the effects c_of_ocaml compiled the program with, which
                     `plugin --main` reads back) *)
                  (match compiled with
@@ -1311,7 +1356,7 @@ let run o =
   let defaults = if o.threads then defaults @ threads_flags ~wasi:o.wasi ~proxy_to_pthread else defaults in
   let program_objs =
     match compiled with
-    | Some c -> main_o :: c.c_objs @ [ c.support_obj ]
+    | Some c -> main_o :: c.c_objs @ [ c.support_obj ] @ if interpreter then [ prims_o ] else []
     | None -> [ main_o; prims_o ]
   in
   (* the primitives of the --js-file files no library defines: stubs
@@ -1355,7 +1400,7 @@ let run o =
     else
       [ "-sMAIN_MODULE=2"; "-sEXPORTED_FUNCTIONS=@" ^ exports_file ]
       @ (* the wasm dllX.so of bytecode plugins (dynlink.c) *)
-      (if o.compiled then [] else [ "-Wl,--wrap=dlopen"; "-Wl,--wrap=dlerror" ])
+      (if o.compiled && not interpreter then [] else [ "-Wl,--wrap=dlopen"; "-Wl,--wrap=dlerror" ])
       @ (* the thread-local variables of the program for its plugins
            (emscripten relocates them itself with threads) *)
       (if o.threads then []
@@ -1392,7 +1437,12 @@ let run o =
       (if List.length starts = 1 then "s" else "");
   (* The primitives called, and the stubs whose C signature differs from
      the call site: called through an adapter. *)
-  let prims, arities = match compiled with Some c -> (c.c_prims, c.c_arities) | None -> (prims, arities) in
+  let prims, arities =
+    match compiled with
+    | Some c when interpreter -> merge_prims (c.c_prims, c.c_arities) (prims, arities)
+    | Some c -> (c.c_prims, c.c_arities)
+    | None -> (prims, arities)
+  in
   let adapted =
     mismatches ~arities ~prims
       ((compat_o :: standalone_objs) @ foreign_objs @ js_objs @ dynlink_objs @ archives @ user_archives () @ flag_archives)
@@ -1410,7 +1460,10 @@ let run o =
   (match compiled with
   | Some c ->
       (* the generated C calls the adapters instead *)
-      c.cc (List.map (fun (p, _) -> Printf.sprintf "-D%s=%s" p (adapter_name p)) adapted)
+      c.cc (List.map (fun (p, _) -> Printf.sprintf "-D%s=%s" p (adapter_name p)) adapted);
+      if interpreter then (
+        write_file prims_src (prims_c ~arities ~adapted prims);
+        cc_prims ())
   | None ->
       write_file prims_src (prims_c ~arities ~adapted prims);
       cc_prims ());
@@ -1421,7 +1474,7 @@ let run o =
       main_exports ~objects:(program_objs @ exported) ~exported
         ~archives:(archives @ user_archives () @ flag_archives @ emscripten_system_libs ())
       (* (renamed by --wrap, interpreted) *)
-      |> List.filter (fun s -> o.compiled || not (s = "dlopen" || s = "dlerror"))
+      |> List.filter (fun s -> (o.compiled && not interpreter) || not (s = "dlopen" || s = "dlerror"))
     in
     Env.log "--dynlink: a main module exporting %d symbols for its plugins" (List.length exports);
     (* (__stack_pointer, which emscripten exports for a main module but

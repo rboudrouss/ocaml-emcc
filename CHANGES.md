@@ -1,5 +1,9 @@
 ## Unreleased
 
+- `--arbitrary-bytecode interpreted`: a compiled program loads `.cma` and
+  `.cmo` files built by `ocamlc` alone, with OCaml's `Dynlink`. It links
+  OCaml's interpreter, which runs them, calling the compiled code and
+  called by it. Their C stubs load as for an interpreted program.
 - Under node 24 and later, a program linked with `--dynlink` runs on
   the large stack of its own, as one without plugins: its `main`, which
   emscripten's main module takes from its imports, stayed on node's

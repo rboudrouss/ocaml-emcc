@@ -177,20 +177,23 @@ CAMLprim value caml_emcc_dynlink_open_async(value url, value k) { (void)url; (vo
 
 #ifdef OCAML_EMCC_BYTECODE_DLLS
 
-/* An interpreted program linked with --dynlink (a main module): the
-   interpreter's Dynlink loads the C of bytecode plugins, the dllX.so their
-   .cma names, which `ocaml-emcc plugin --interpreted` builds as emscripten
-   side modules.  Dynlink finds them in CAML_LD_LIBRARY_PATH, which may
-   name the host's (with --node-fs, an opam switch's stublibs): dlopen
-   (-Wl,--wrap=dlopen) then looks for the wasm one in the directories of
-   $OCAML_EMCC_STUBLIBS, then in the current directory. */
+/* An interpreted program linked with --dynlink (a main module), or a
+   compiled one with --arbitrary-bytecode interpreted: Dynlink loads the C
+   of bytecode plugins, the dllX.so their .cma names, which `ocaml-emcc
+   plugin --interpreted` builds as emscripten side modules.  Dynlink finds
+   them in CAML_LD_LIBRARY_PATH, which may name the host's (with --node-fs,
+   an opam switch's stublibs): dlopen (-Wl,--wrap=dlopen) then looks for
+   the wasm one in the directories of $OCAML_EMCC_STUBLIBS, then in the
+   current directory. */
 
+#ifndef OCAML_EMCC_DYNLINK
 /* Read by `ocaml-emcc plugin --main`: the plugins of an interpreted
    program are its .cma files and their wasm dllX.so */
 EMSCRIPTEN_KEEPALIVE void ocaml_emcc_interpreted(void) {}
 
 #ifdef OCAML_EMCC_THREADS
 EMSCRIPTEN_KEEPALIVE void ocaml_emcc_threads(void) {}
+#endif
 #endif
 
 extern void *__real_dlopen(const char *path, int flags);

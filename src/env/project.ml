@@ -15,6 +15,7 @@
      wasix: yes                      --wasi links with --wasix (sockets)
      owi: yes                        --wasi links with --owi (symbolic execution)
      interpreted: yes                link with --interpreted
+     arbitrary-bytecode: interpreted link with --arbitrary-bytecode
 
    Without a configuration file, `emcc-recipes/` next to the nearest
    dune-project is still picked up as a recipe directory. *)
@@ -34,9 +35,10 @@ type t = {
   wasix : bool;
   owi : bool;
   interpreted : bool;
+  arbitrary_bytecode : string option;
 }
 
-let empty = { dir = None; target = None; recipes = []; requires = []; link_flags = []; js_files = []; cflags = []; threads = false; jspi = false; cps_stack = false; no_tail_calls = false; wasix = false; owi = false; interpreted = false }
+let empty = { dir = None; target = None; recipes = []; requires = []; link_flags = []; js_files = []; cflags = []; threads = false; jspi = false; cps_stack = false; no_tail_calls = false; wasix = false; owi = false; interpreted = false; arbitrary_bytecode = None }
 
 let rec find_up dir names =
   match List.find_opt (fun n -> Sys.file_exists (Filename.concat dir n)) names with
@@ -90,6 +92,7 @@ let load () =
         wasix = yes "wasix";
         owi = yes "owi";
         interpreted = yes "interpreted";
+        arbitrary_bytecode = (match last "arbitrary-bytecode" with "" -> None | m -> Some m);
       }
   | None -> (
       match find_up cwd [ "dune-project" ] with

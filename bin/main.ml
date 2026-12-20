@@ -234,11 +234,15 @@ let default_link_opts : Link.opts =
     opt = "-O2"; stack_size = "8MB"; auto_deps = true; check = true; wasi = false; wasix = false; owi = false;
     compiled = true;
     missing_prims = true; js_files = []; dynlink = false; effects = None; threads = false; jspi = false; cps_stack = false;
-    tail_calls = true;
+    tail_calls = true; arbitrary_bytecode = None;
   }
 
 (* --compiled or --interpreted, when given *)
 let compiled_flag = ref None
+
+let arbitrary_bytecode = function
+  | "interpreted" -> Link.Interpret_bytecode
+  | m -> Env.fail "--arbitrary-bytecode %s: interpreted" m
 
 (* Options shared by `link` and `build`; [extra] handles command-specific
    ones, positional arguments are returned in order. *)
@@ -264,6 +268,7 @@ let parse_link_opts ?(extra = fun _ -> None) args =
     | "--cps-stack" :: rest -> go { o with cps_stack = true } pos rest
     | "--no-tail-calls" :: rest -> go { o with tail_calls = false } pos rest
     | "--effects" :: e :: rest -> go { o with effects = Some e } pos rest
+    | "--arbitrary-bytecode" :: m :: rest -> go { o with arbitrary_bytecode = Some (arbitrary_bytecode m) } pos rest
     | "--no-missing-primitives" :: rest -> go { o with missing_prims = false } pos rest
     | "--emcc-flag" :: f :: rest -> go { o with emcc_flags = o.emcc_flags @ [ f ] } pos rest
     | "--js-file" :: f :: rest -> go { o with js_files = o.js_files @ [ f ] } pos rest
@@ -300,6 +305,7 @@ let with_config_flags (o : Link.opts) =
   in
   { o with emcc_flags = p.link_flags @ env_flags @ o.emcc_flags; js_files = p.js_files @ o.js_files; threads = o.threads || p.threads; jspi = o.jspi || p.jspi; cps_stack = o.cps_stack || p.cps_stack;
     tail_calls = o.tail_calls && not p.no_tail_calls;
+    arbitrary_bytecode = (match o.arbitrary_bytecode with Some _ as a -> a | None -> Option.map arbitrary_bytecode p.arbitrary_bytecode);
     owi = o.owi || (o.wasi && p.owi);
     wasix = o.wasix || (o.wasi && (not (o.owi || p.owi)) && p.wasix); compiled }
 

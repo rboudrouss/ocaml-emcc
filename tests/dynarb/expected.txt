@@ -1,0 +1,27 @@
+loaded a.cmo
+loaded b.cma
+a.cmo: The module `A' is already loaded (either by the main program or a previously-dynlinked library)
+r.cmo: execution of module initializers in the shared library failed: Failure("boom")
+11,12,13
+6
+12
+-1
+12
+caught inner
+exit caught
+not found caught
+3,2,1
+3-x-true
+42
+1288890
+200
+loaded x.cmo
+loaded cst.cma
+loaded str.cma
+loaded u.cmo
+nodll.cma: cannot open its C, no wasm dllX.so
+a:X
+b:xx
+x:xx
+cst:42<7>
+u:y
