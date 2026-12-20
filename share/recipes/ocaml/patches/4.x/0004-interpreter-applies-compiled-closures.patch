@@ -1,0 +1,125 @@
+Interpreter: apply the closures of compiled code.
+
+A program compiled by c_of_ocaml which loads bytecode (`ocaml-emcc link
+--arbitrary-bytecode interpreted`) links the interpreter, and its closures
+reach the bytecode.  Theirs have a non-zero arity in their closure info,
+those of the bytecode have 0.  Once caml_compiled_apply_hook is set (by
+camlc_runtime.c), an application of such a closure (APPLY, APPTERM, or
+RETURN with arguments left) calls the hook instead, as a C call, then goes
+on as if the closure had returned.
+
+--- a/runtime/interp.c
++++ b/runtime/interp.c
+@@
+ /* The interpreter itself */
++
++/* ocaml-emcc: see patches/4.x/0004-interpreter-applies-compiled-closures.patch */
++value (*caml_compiled_apply_hook)(value, int, value *) = NULL;
++
++#ifdef Arity_closinfo
++#define Is_compiled(clos) \
++  (caml_compiled_apply_hook != NULL && Arity_closinfo(Closinfo_val(clos)) != 0)
++#else
++#define Is_compiled(clos) 0
++#endif
++#define Compiled_next 0
++#define Compiled_return 1
++#define Compiled_return_accu 2
+@@
+   value env;
+   intnat extra_args;
++  int compiled_args, compiled_drop, compiled_then;
+@@
+     Instruct(APPLY): {
++      if (Is_compiled(accu)) {
++        compiled_args = *pc; compiled_drop = 0; compiled_then = Compiled_return;
++        goto call_compiled;
++      }
+       extra_args = *pc - 1;
+@@
+     Instruct(APPLY1): {
++      if (Is_compiled(accu)) {
++        compiled_args = 1; compiled_drop = 0; compiled_then = Compiled_next;
++        goto call_compiled;
++      }
+       value arg1 = sp[0];
+@@
+     Instruct(APPLY2): {
++      if (Is_compiled(accu)) {
++        compiled_args = 2; compiled_drop = 0; compiled_then = Compiled_next;
++        goto call_compiled;
++      }
+       value arg1 = sp[0];
+@@
+     Instruct(APPLY3): {
++      if (Is_compiled(accu)) {
++        compiled_args = 3; compiled_drop = 0; compiled_then = Compiled_next;
++        goto call_compiled;
++      }
+       value arg1 = sp[0];
+@@
+     Instruct(APPTERM): {
++      if (Is_compiled(accu)) {
++        compiled_args = pc[0]; compiled_drop = pc[1] - pc[0];
++        compiled_then = Compiled_return_accu;
++        goto call_compiled;
++      }
+       int nargs = *pc++;
+@@
+     Instruct(APPTERM1): {
++      if (Is_compiled(accu)) {
++        compiled_args = 1; compiled_drop = *pc - 1;
++        compiled_then = Compiled_return_accu;
++        goto call_compiled;
++      }
+       value arg1 = sp[0];
+@@
+     Instruct(APPTERM2): {
++      if (Is_compiled(accu)) {
++        compiled_args = 2; compiled_drop = *pc - 2;
++        compiled_then = Compiled_return_accu;
++        goto call_compiled;
++      }
+       value arg1 = sp[0];
+@@
+     Instruct(APPTERM3): {
++      if (Is_compiled(accu)) {
++        compiled_args = 3; compiled_drop = *pc - 3;
++        compiled_then = Compiled_return_accu;
++        goto call_compiled;
++      }
+       value arg1 = sp[0];
+@@
+     Instruct(RETURN): {
+       sp += *pc++;
++    return_accu:
+       if (extra_args > 0) {
++        if (Is_compiled(accu)) {
++          compiled_args = extra_args; compiled_drop = 0;
++          compiled_then = Compiled_return; extra_args = 0;
++          goto call_compiled;
++        }
+         extra_args--;
+         pc = Code_val(accu);
+         env = accu;
+       } else {
++    do_return:
+         pc = (code_t)(sp[0]);
+@@
++    call_compiled: {
++      value res;
++      Setup_for_c_call;
++      res = caml_compiled_apply_hook(accu, compiled_args, sp + 2);
++      Restore_after_c_call;
++      if (Is_exception_result(res)) {
++        accu = Extract_exception(res);
++        goto raise_notrace;
++      }
++      accu = res;
++      sp += compiled_args + compiled_drop;
++      if (compiled_then == Compiled_return_accu) goto return_accu;
++      if (compiled_then == Compiled_return) goto do_return;
++      Next;
++    }
++
+     Instruct(RESTART): {
