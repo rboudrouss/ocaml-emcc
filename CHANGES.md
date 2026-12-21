@@ -1,5 +1,8 @@
 ## Unreleased
 
+- wasm64 programs link with emsdk 6.0.13, which removed the internal
+  function the runtime's `getaddrinfo` looked names up with ("undefined
+  symbol: _emscripten_lookup_name").
 - `--arbitrary-bytecode interpreted`: a compiled program loads `.cma` and
   `.cmo` files built by `ocamlc` alone, with OCaml's `Dynlink`. It links
   OCaml's interpreter, which runs them, calling the compiled code and

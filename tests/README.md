@@ -74,6 +74,7 @@ stopped, and its test fails.
 | `cpsasync`  | `jspi` with `--cps-stack` and `-sASYNCIFY` (`link-flags:`) instead of JSPI: the recursions go on in CPS without wasm tail calls, and asyncify suspends `emscripten_sleep`, under them too (skipped when c_of_ocaml overflows the stack without tail calls) |
 | `notailcalls` | `cpsstack` with `--no-tail-calls` (`tail-calls: no`), for browsers without wasm tail calls: the recursions go on in CPS, the `.wasm` has no `return_call` (skipped when c_of_ocaml overflows the stack without tail calls) |
 | `mapfile`   | `Unix.map_file`: a shared writable mapping written back to the file once collected, a longer one growing the file, a read-only one (interpreted, where collections are timely; also under `--wasi`) |
+| `names`     | `Unix.getaddrinfo`: numeric addresses, a name (emscripten's DNS emulation) |
 | `localtime` | the local time zone's file (`/etc/localtime`, or that of `$TZ`) gives the offsets of `Unix.localtime` |
 | `core`      | core: `Int63` (an `int64` on wasm32), times, maps, bin_prot, sexps, dates, the local time zone |
 | `async`     | async: the scheduler, a timer, deferreds, a pipe, writers |

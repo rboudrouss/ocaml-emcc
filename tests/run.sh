@@ -112,6 +112,7 @@ nodefs    | prog     |            |                             | wasm32 wasm64 
 depgraph  | bin/main |            | depgraph                    | wasm32 wasm64      |
 cudd      | cu       |            | cudd                        | wasm32 wasm64      |
 hacl      | hc       |            | hacl-star                   | wasm32 wasm64      |
+names     | nm       |            |                             | wasm32 wasm64      |
 posix     | px       |            | posix-time2 posix-socket posix-stat | wasm32 wasm64      |
 mccs      | mc       |            | mccs                        | wasm32 wasm64      |
 dynlink   | main     |            | compiled                    | wasm32 wasm64      |

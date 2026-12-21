@@ -120,9 +120,9 @@ __attribute__((weak)) int64_t caml_Int64_val(intptr_t v)
 /* wasm64: emscripten's getaddrinfo (JavaScript) stores ai_canonname with
    BigInt(canon), where canon is null or the JavaScript string of a numeric
    address: BigInt throws on both ("Cannot convert 127.0.0.1 to a BigInt"),
-   so every call fails under memory64 (emsdk 6.0.11).  The same function in
+   so every call fails under memory64 (emsdk 6.0.13).  The same function in
    C: numeric addresses, other names through emscripten's DNS emulation
-   (_emscripten_lookup_name, as its gethostbyname), each node and its
+   (lookup_name.js), each node and its
    ai_addr allocated apart, as its freeaddrinfo frees them. */
 #if defined(__wasm64__)
 #include <arpa/inet.h>
@@ -133,7 +133,7 @@ __attribute__((weak)) int64_t caml_Int64_val(intptr_t v)
 #include <stdlib.h>
 #include <sys/socket.h>
 
-uint32_t _emscripten_lookup_name(const char *name);
+uint32_t ocaml_emcc_lookup_name(const char *name);
 
 static int ocaml_emcc_addrinfo(int family, int type, int proto, const void *addr, int port,
                                struct addrinfo **out)
@@ -206,7 +206,7 @@ __attribute__((weak)) int getaddrinfo(const char *node, const char *service,
   }
   if (flags & AI_NUMERICHOST) return EAI_NONAME;
   {
-    uint32_t a = _emscripten_lookup_name(node);
+    uint32_t a = ocaml_emcc_lookup_name(node);
     memcpy(&a4, &a, 4);
   }
   if (family == AF_INET6) {

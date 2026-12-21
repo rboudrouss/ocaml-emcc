@@ -1482,12 +1482,15 @@ let run o =
     if o.dynlink then List.filter (fun f -> not (Str_util.starts_with ~prefix:"-sEXPORTED_FUNCTIONS=" f)) defaults
     else defaults
   in
+  let lookup_name_flags =
+    if !Env.target = "wasm64" then [ "--js-library"; Filename.concat (Env.share ()) "runtime/lookup_name.js" ] else []
+  in
   let args ?(extra = []) ~output () =
     defaults @ fs_flags @ program_objs @ [ compat_o ] @ standalone_objs @ threads_objs @ jspi_objs @ foreign_objs @ js_objs @ dynlink_objs
     @ extra
     @ archives @ o.libs
     @ [ "-L" ^ Env.sysroot_file "lib" ]
-    @ flags_of_libs @ [ "-lm" ] @ foreign_flags @ js_flags @ dynlink_flags @ o.emcc_flags @ [ "-o"; output ]
+    @ flags_of_libs @ [ "-lm" ] @ foreign_flags @ lookup_name_flags @ js_flags @ dynlink_flags @ o.emcc_flags @ [ "-o"; output ]
   in
   Env.log "linking %s (%d primitives, %d stub libraries%s)" o.output (List.length prims) (List.length libs)
     (if compiled <> None then ", compiled" else "");
