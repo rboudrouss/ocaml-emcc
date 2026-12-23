@@ -4,8 +4,14 @@ on:
   push:
     branches: [main]
     tags: ['*']
+    paths-ignore: ['docs/**', '**.md']
   pull_request:
+    paths-ignore: ['docs/**', '**.md']
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   EMSDK_VERSION: 6.0.11
