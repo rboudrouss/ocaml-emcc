@@ -31,13 +31,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - uses: actions/cache@v6
-        with:
-          path: ${{ env.EMSDK }}
-          key: emsdk-${{ runner.os }}-${{ env.EMSDK_VERSION }}
       - name: Install emsdk
         run: |
-          [ -d "$EMSDK" ] || git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$EMSDK"
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$EMSDK"
           "$EMSDK/emsdk" install "$EMSDK_VERSION"
           "$EMSDK/emsdk" activate "$EMSDK_VERSION"
       - run: opam install ocamlfind core core_unix async async_ssl ppx_jane
