@@ -96,6 +96,17 @@ jobs:
           echo "PLAYWRIGHT_DIR=$(pwd)" >> "$GITHUB_ENV"
       - run: opam install -y . --deps-only
       - run: opam exec -- dune build
+      - id: versions
+        run: |
+          echo "ocaml=$(opam exec -- ocamlc -vnum)" >> "$GITHUB_OUTPUT"
+          echo "c_of_ocaml=$(opam var c_of_ocaml:version 2>/dev/null || echo none)" >> "$GITHUB_OUTPUT"
+      # From scratch for a release or a change of the recipe machinery; otherwise the stamps rebuild what changed
+      - if: github.ref_type != 'tag'
+        uses: actions/cache@v6
+        with:
+          path: _opam/emcc-sysroot
+          key: sysroot-${{ runner.os }}-${{ matrix.target }}-${{ steps.versions.outputs.ocaml }}-${{ steps.versions.outputs.c_of_ocaml }}-${{ env.EMSDK_VERSION }}-${{ hashFiles('share/driver.sh', 'share/tools/**', 'src/recipes/**') }}-${{ hashFiles('share/recipes/**') }}
+          restore-keys: sysroot-${{ runner.os }}-${{ matrix.target }}-${{ steps.versions.outputs.ocaml }}-${{ steps.versions.outputs.c_of_ocaml }}-${{ env.EMSDK_VERSION }}-${{ hashFiles('share/driver.sh', 'share/tools/**', 'src/recipes/**') }}-
       # under WASI, wasi-threads needs wasmtime <= 46, sockets wasmer
       - name: Install wasmtime 46 (wasi-threads) and wasmer (WASIX)
         if: matrix.target == 'wasi'
