@@ -95,7 +95,7 @@ let prims_c ~arities ~adapted prims =
     (fun i p ->
       match Hashtbl.find_opt arities i with
       | Some a -> pr "extern value %s(%s);\n" (target p) (call_proto a)
-      | None -> pr "extern value %s();\n" p)
+      | None -> pr "extern value %s();\n" (target p))
     prims;
   pr "\nc_primitive caml_builtin_cprim[] = {\n";
   List.iter (fun p -> pr "  (c_primitive) %s,\n" (target p)) prims;
@@ -153,7 +153,8 @@ let definitions ~prims files =
 
 (* The primitives whose definition differs from their call site (a direct
    call of which wasm-ld would replace with a trap), with the signature of
-   the definition. *)
+   the definition.  Bytecode loaded later calls those no call site gives the
+   arity of, with one argument at least. *)
 let mismatches ~arities ~prims files =
   let defs = definitions ~prims files in
   List.concat
@@ -161,6 +162,7 @@ let mismatches ~arities ~prims files =
        (fun i p ->
          match (Hashtbl.find_opt arities i, Hashtbl.find_opt defs p) with
          | Some a, Some sg when sg <> call_signature a -> [ (p, sg) ]
+         | None, Some ({ Wasm.params = []; _ } as sg) -> [ (p, sg) ]
          | _ -> [])
        prims)
 

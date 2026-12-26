@@ -6,6 +6,9 @@
   of an effect performed by the bytecode (`retc = Fun.id`), or as the
   function a resumed continuation runs, are called. The interpreter jumped
   into them as into bytecode, and the program crashed or hung.
+- `--arbitrary-bytecode interpreted`: a C stub without parameters which only
+  the bytecode loaded later calls (`Runtime_events.User.write`'s, eio's) no
+  longer traps ("function signature mismatch").
 
 ## 1.2.0
 

@@ -41,3 +41,7 @@ let () =
           | _ -> None) });
   test "function run by a new fiber" (fun () ->
     runstack (Deep.alloc_stack string_of_int App.message App.abort) App.double 4)
+
+external runtime_events_are_active : unit -> bool = "caml_ml_runtime_events_are_active"
+
+let () = test "primitive without C parameters" (fun () -> string_of_bool (runtime_events_are_active ()))
