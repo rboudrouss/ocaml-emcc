@@ -1,4 +1,4 @@
-## Unreleased
+## 1.2.0
 
 - ocaml-emcc depends on c_of_ocaml 0.2, which fixes heap corruptions of
   compiled programs with OCaml 5 (large `Hashtbl`s with 5.5, backtraces
