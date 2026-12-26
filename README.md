@@ -115,7 +115,7 @@ differs.
 | processes (`Sys.command`, `fork`) | no | no | no | no | no |
 | js_of_ocaml's `Js`, the DOM | yes | yes | yes | no | no |
 | plugins (`--dynlink`) | yes | yes | yes | no | no |
-| wasm64 (`--target wasm64`) | node 24 | node 24 | Chrome 133, Firefox 134 | no host | no host |
+| wasm64 (`--target wasm64`) | node 24 | node 24 | Chrome 133, Firefox 134, not Safari | no host | no host |
 
 ## Compiled or interpreted
 
@@ -173,9 +173,9 @@ differs.
     functions, a loop through closures or continuations) still runs in
     constant stack: past a few hundred nested tail calls, c_of_ocaml returns
     the next one to the last call which is not a tail call, which makes it.
-    Deep recursions which are not tail calls still use the engine's stack,
-    and those browsers have no JSPI either, so a program recursing deeply
-    will probably need `--cps-stack` too (see [Deep recursion in a
+    Deep recursions which are not tail calls still use the engine's stack.
+    Those browsers have no JSPI either, so a program recursing deeply
+    needs `--cps-stack` there (see [Deep recursion in a
     browser](#deep-recursion-in-a-browser)).
 - **Build time**: c_of_ocaml splits the C in parts (`partN.c`), and
   ocaml-emcc compiles those that changed in parallel, the biggest first,
@@ -361,9 +361,13 @@ calls) go on elsewhere, so that the recursion is only limited by memory.
 ocaml-emcc build app.js --jspi         # or --cps-stack
 ```
 
+Every current browser has JSPI, so `--jspi` suits most programs.
+`--cps-stack` is for older browsers, for a `main` that must stay
+synchronous, and for C that suspends through asyncify.
+
 | | `--jspi` | `--cps-stack` |
 |-|----------|---------------|
-| browsers | Chrome and Edge 137 and later (Firefox announces it for 153, Safari has it in its preview only) | all |
+| browsers | Chrome and Edge 137, Firefox 153, Safari 27 and later | all |
 | `main` | asynchronous | synchronous |
 | size of the `.wasm` | about the same | 0 to 10 % more for small numeric programs, about 50 % more with `Printf` or `Format` (a quarter more on the Ocsigen benchmarks), twice as much C to compile |
 | speed, recursions within a segment | about 1 % slower on average (Ocsigen benchmarks) | about 3 % slower on average |
@@ -375,10 +379,10 @@ ocaml-emcc build app.js --jspi         # or --cps-stack
 
 **With `--jspi`.**
 
-- A build with `--jspi` does not load without JSPI (the program says so).
-  For the other browsers, serve a second build, with `--cps-stack` or
-  interpreted (the interpreter has a stack of its own), and choose with
-  `typeof WebAssembly.Suspending == "function"`.
+- A build with `--jspi` does not load in a browser without JSPI (the
+  program says so). To support older browsers too, serve a second build,
+  with `--cps-stack` or interpreted (the interpreter has a stack of its
+  own), and choose with `typeof WebAssembly.Suspending == "function"`.
 - The program runs as an asynchronous function. A page or a worker that
   starts it (`Module.callMain` with `-sINVOKE_RUN=0`, or the module of
   `-sMODULARIZE=1`) gets a promise, to wait for before using its results.
@@ -388,7 +392,8 @@ ocaml-emcc build app.js --jspi         # or --cps-stack
   cannot suspend JavaScript frames. A deep recursion has to start from
   the program's main code.
 - node needs neither option (a 1 GB stack). A `--jspi` build needs node
-  24 or later (it sets node 24's `--experimental-wasm-jspi` itself).
+  24 or later: node 25 has JSPI, and the program sets node 24's
+  `--experimental-wasm-jspi` itself.
 - No `--jspi` for a standalone `.wasm` (`--wasi`), as JSPI works through
   the JavaScript glue.
 - `--jspi` takes precedence over `-sASYNCIFY`. The C functions of
