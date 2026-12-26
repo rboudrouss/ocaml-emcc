@@ -65,7 +65,7 @@ opam pin add ocaml-emcc git+https://github.com/rboudrouss/ocaml-emcc.git
 |------|---------|-------|
 | opam switch | OCaml 4.13 or later | 4.08 to 4.12 with `--interpreted` only |
 | [emsdk](https://emscripten.org/docs/getting_started/downloads.html) | tested with 6.0.11 | `emcc` in `PATH`, 4.0 or later for standalone `.wasm` outputs |
-| c_of_ocaml | 0.1 | installed by `opam install ocaml-emcc` |
+| c_of_ocaml | 0.2 | installed by `opam install ocaml-emcc` |
 | dune | 3.11 or later | except for projects built [without dune](#without-dune) |
 | node | the one of emsdk works | to run `.js` outputs, 24 or later for wasm64 |
 

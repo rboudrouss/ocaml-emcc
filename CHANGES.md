@@ -1,5 +1,8 @@
 ## Unreleased
 
+- ocaml-emcc depends on c_of_ocaml 0.2, which fixes heap corruptions of
+  compiled programs with OCaml 5 (large `Hashtbl`s with 5.5, backtraces
+  with threads) and which `--arbitrary-bytecode` needs.
 - Compiled programs run several times by one node process (`-sMODULARIZE`)
   no longer keep the memory of the finished ones: each instance left an
   `uncaughtException` listener.
