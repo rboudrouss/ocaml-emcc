@@ -122,6 +122,7 @@ dyncps    | main     |            | compiled cps-stack-dynlink  | wasm32 wasm64 
 dynbyte   | main     |            | interpreted                 | wasm32 wasm64      |
 dynarb    | main     |            | compiled cooc-interpreter   | wasm32 wasm64      |
 dynarbeffects | main |            | compiled ocaml>=5.3 cooc-interpreter | wasm32 wasm64 |
+dynarbdebug | main   |            | compiled cooc-bytecode-debug | wasm32 wasm64      |
 dynarbwasm| main     |            | compiled ocaml>=5 cooc-lwasmc | wasm32             |
 dynthreads | main    |            | compiled                    | wasm32 wasm64      |
 dynjspi   | main     |            | compiled                    | wasm32 wasm64      |
@@ -153,8 +154,8 @@ owi       | ow       |            | compiled owi                | wasi          
 # before ctypes was rebuilt for wasm32 (as yaml's are), were not tried since.
 # depgraph needs its package installed: opam install ./tests/depgraph/pkg
 # dynlink, dyneffects, dyncps, dynthreads and dynweb (plugins) are for the
-# compiled mode only, dynbyte (Dynlink's) for the interpreted one, dynarb
-# and dynarbeffects (Dynlink's, --arbitrary-bytecode interpreted) and dynarbwasm
+# compiled mode only, dynbyte (Dynlink's) for the interpreted one, dynarb,
+# dynarbeffects and dynarbdebug (Dynlink's, --arbitrary-bytecode interpreted) and dynarbwasm
 # (Emcc_dynlink's, --arbitrary-bytecode compiled) for the compiled one.
 # threads and domains (--threads) under --wasi need a wasmtime with
 # wasi-threads ($WASMTIME_THREADS, <= 46); threadsweb runs threads in
@@ -184,6 +185,7 @@ has_pkg() {
     cps-stack-dynlink) has_pkg cps-stack && ! grep -qs 'not supported with --dynlink and for plugins' "$(command -v "${OCAML_EMCC_C_OF_OCAML:-c_of_ocaml}")" ;;
     # (--arbitrary-bytecode: a c_of_ocaml after 0.1.0)
     cooc-interpreter) grep -qs CAMLC_INTERPRETER "$(command -v "${OCAML_EMCC_C_OF_OCAML:-c_of_ocaml}")" ;;
+    cooc-bytecode-debug) grep -qs camlc_outer_frames "$(command -v "${OCAML_EMCC_C_OF_OCAML:-c_of_ocaml}")" ;;
     cooc-lwasmc) c=$(command -v "${OCAML_EMCC_C_OF_OCAML:-c_of_ocaml}") && { [ -f "${c%/*}/../share/c_of_ocaml/lwasmc.bc" ] || [ -f "${c%/*}/../lwasm-compiler/lwasmc.bc" ]; } ;;
     ocaml\>=*) [ "$(printf '%s\n' "${1#ocaml>=}" "$(ocamlc -vnum)" | sort -V | head -1)" = "${1#ocaml>=}" ] ;;
     # an archive (apron/ppl.cma: what the host's apron was built with)

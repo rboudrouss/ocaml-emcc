@@ -1,0 +1,6 @@
+raise: Failure("bytecode"), lines 20 25 13
+raise under compiled code: Failure("bytecode"), lines 20 26 13
+raise of compiled code: Failure("compiled"), lines 27 13
+raise of a primitive: Invalid_argument("Bytes.create"), lines 28 13
+handler of compiled code: caught bytecode
+call stack: 21 30 13 30

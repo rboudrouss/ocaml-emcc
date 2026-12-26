@@ -108,7 +108,10 @@ on as if the closure had returned.
 @@
 +    call_compiled: {
 +      value res;
-+      Setup_for_c_call;
++      sp -= 2; sp[0] = env;
++      /* the other calls have pushed their return address, or are tail calls */
++      sp[1] = compiled_then == Compiled_next ? (value)pc : Val_unit;
++      Caml_state->extern_sp = sp;
 +      res = caml_compiled_apply_hook(accu, compiled_args, sp + 2);
 +      Restore_after_c_call;
 +      if (Is_exception_result(res)) {

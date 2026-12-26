@@ -9,6 +9,9 @@
 - `--arbitrary-bytecode interpreted`: a C stub without parameters which only
   the bytecode loaded later calls (`Runtime_events.User.write`'s, eio's) no
   longer traps ("function signature mismatch").
+- `--arbitrary-bytecode interpreted`: the frames of the bytecode calling
+  compiled code have the location of the call in backtraces, with a
+  c_of_ocaml after 0.2.0.
 
 ## 1.2.0
 
