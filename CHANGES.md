@@ -2,6 +2,10 @@
 
 - `--help` and the error of a `--jspi` program in a browser without JSPI
   name Firefox 153 and Safari 27, which have JSPI, with Chrome and Edge 137.
+- `--arbitrary-bytecode interpreted`: compiled functions as the handlers
+  of an effect performed by the bytecode (`retc = Fun.id`), or as the
+  function a resumed continuation runs, are called. The interpreter jumped
+  into them as into bytecode, and the program crashed or hung.
 
 ## 1.2.0
 

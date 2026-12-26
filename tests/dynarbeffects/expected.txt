@@ -1,0 +1,10 @@
+value: 42
+many effects: 100010000
+exception: caught Failure("boom")
+exception raised again: raised Stdlib.Exit
+nested: 8
+effect: aborted
+effect, more arguments: aborted, then applied
+effect of an outer fiber: aborted
+function run by the resumed fiber: 42
+function run by a new fiber: 8

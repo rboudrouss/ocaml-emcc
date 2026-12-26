@@ -6,7 +6,9 @@ reach the bytecode.  Theirs have a non-zero arity in their closure info,
 those of the bytecode have 0.  Once caml_compiled_apply_hook is set (by
 camlc_runtime.c), an application of such a closure (APPLY, APPTERM, or
 RETURN with arguments left) calls the hook instead, as a C call, then goes
-on as if the closure had returned.
+on as if the closure had returned.  So do the calls that switch stacks: the
+handlers of a fiber (value, exception, effect) and the function a resumed
+fiber runs.
 
 --- a/runtime/interp.c
 +++ b/runtime/interp.c
@@ -101,6 +103,11 @@ on as if the closure had returned.
 +        }
          extra_args--;
 @@
++    tail_call_compiled:
++      compiled_args = extra_args + 1; compiled_drop = 0;
++      compiled_then = Compiled_return; extra_args = 0;
++      goto call_compiled;
++
 +    call_compiled: {
 +      value res;
 +      Setup_for_c_call;
@@ -118,3 +125,23 @@ on as if the closure had returned.
 +    }
 +
      Instruct(RESTART): {
+@@
+         accu = hval;
++        if (Is_compiled(accu)) goto tail_call_compiled;
+         pc = Code_val(accu);
+@@
+           accu = hexn;
++          if (Is_compiled(accu)) goto tail_call_compiled;
+           pc = Code_val(accu);
+@@
+       accu = resume_fn;
++      if (Is_compiled(accu)) { extra_args = 0; goto tail_call_compiled; }
+       pc = Code_val(accu);
+@@
+       accu = Stack_handle_effect(old_stack);
++      if (Is_compiled(accu)) { extra_args += 2; goto tail_call_compiled; }
+       pc = Code_val(accu);
+@@
+       accu = Stack_handle_effect(self);
++      if (Is_compiled(accu)) { extra_args += 2; goto tail_call_compiled; }
+       pc = Code_val(accu);
