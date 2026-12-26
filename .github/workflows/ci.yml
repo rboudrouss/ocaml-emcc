@@ -114,6 +114,7 @@ jobs:
       - name: Rebuild the recipes changed since the cached sysroot
         run: |
           case ${{ matrix.target }} in wasi) target=wasm32 ;; *) target=${{ matrix.target }} ;; esac
+          source "$EMSDK/emsdk_env.sh" 2>/dev/null
           oe() { opam exec -- _build/default/bin/main.exe --target $target "$@"; }
           for r in $(ls share/recipes); do
             [ -f "$(oe env --sysroot)/stamps/$r" ] || continue
