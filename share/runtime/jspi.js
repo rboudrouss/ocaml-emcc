@@ -24,5 +24,5 @@ if (typeof WebAssembly == "object" && typeof WebAssembly.Suspending != "function
   }
   throw new Error(
     "this program was linked with --jspi (JSPI), which this browser does not have " +
-    "(Chrome and Edge 137 or later have it): load a build without --jspi");
+    "(Chrome and Edge 137, Firefox 153, Safari 27 or later have it): load a build without --jspi");
 }

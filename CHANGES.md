@@ -1,3 +1,8 @@
+## Unreleased
+
+- `--help` and the error of a `--jspi` program in a browser without JSPI
+  name Firefox 153 and Safari 27, which have JSPI, with Chrome and Edge 137.
+
 ## 1.2.0
 
 - ocaml-emcc depends on c_of_ocaml 0.2, which fixes heap corruptions of

@@ -33,8 +33,8 @@ link options (build and link):
                   memory; in browsers, a cross-origin isolated page), or with
                   --wasi wasi-threads (wasmer, wasmtime <= 46)
   --jspi          link with JSPI (emcc's -sJSPI), for browsers that have it
-                  (Chrome and Edge 137 or later; node 24 with
-                  --experimental-wasm-jspi): main is asynchronous, and the
+                  (Chrome and Edge 137, Firefox 153, Safari 27 or later;
+                  node 24 or later): main is asynchronous, and the
                   compiled code recurses deeply on new stacks of the engine
                   (a browser gives it 500 KB to 1 MB); instead of
                   -sASYNCIFY for C that suspends (emscripten_sleep): tail
