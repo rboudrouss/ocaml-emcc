@@ -1,0 +1,7 @@
+49995000
+49995000
+49995000
+49995000
+49995000
+1 uncaughtException listener
+0 instances alive

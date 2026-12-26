@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Compiled programs run several times by one node process (`-sMODULARIZE`)
+  no longer keep the memory of the finished ones: each instance left an
+  `uncaughtException` listener.
 - wasm64 programs link with emsdk 6.0.13, which removed the internal
   function the runtime's `getaddrinfo` looked names up with ("undefined
   symbol: _emscripten_lookup_name").

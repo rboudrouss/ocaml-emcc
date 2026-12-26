@@ -92,6 +92,7 @@ stb       | sb       |            | stb_image                   | wasm32 wasm64 
 extunix   | eu       |            | extunix                     | wasm32 wasm64      |
 snappy    | sn       |            | snappy                      | wasm32 wasm64      |
 jspi      | jp       |            |                             | wasm32 wasm64      |
+modularize | md      |            | compiled                    | wasm32 wasm64      |
 cpsstack  | cs       |            | cps-stack                   | wasm32 wasm64      |
 cpsasync  | ca       |            | cps-stack-asyncify          | wasm32 wasm64      |
 notailcalls | nt     |            | cps-stack-asyncify          | wasm32 wasm64      |
@@ -225,8 +226,8 @@ while IFS='|' read -r name target args pkgs targets differ; do
       run() { OCAML_EMCC_STACK_MB=0 $TO "$NODE" "$@"; }
     else run() { $TO "$NODE" "$@"; }; fi
     if [ -f check.mjs ]; then
-      # a web page: index.html, the program, and check.mjs driving a browser
-      cp index.html out/
+      # check.mjs runs the program: for a web page (index.html), in a browser
+      [ ! -f index.html ] || cp index.html out/
       $TO "$NODE" check.mjs out > out/wasm.txt 2> out/wasm.err || echo "exit=$?" >> out/wasm.txt
     else
       run "$js" $args > out/wasm.txt 2> out/wasm.err || echo "exit=$?" >> out/wasm.txt

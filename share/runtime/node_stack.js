@@ -52,19 +52,21 @@ if (typeof process == "object" && process.versions && process.versions.node) {
     };
   } else if (!ocamlEmccThreads) {
     // on this thread, running out of the stack of the engine (through C
-    // code: functions of C calling OCaml)
-    var ocamlEmccOverflow = function (e) {
-      if (e instanceof RangeError && /call stack/.test(e.message)) {
-        process.stderr.write("Fatal error: exception Stack_overflow\n");
-        process.exit(2);
-      }
-      // (node's own report of it)
-      process.removeListener("uncaughtException", ocamlEmccOverflow);
-      process.nextTick(function () {
-        throw e;
-      });
-    };
-    process.on("uncaughtException", ocamlEmccOverflow);
+    // code: functions of C calling OCaml).  One listener for all the
+    // instances of the process (-sMODULARIZE), made in the global scope: as
+    // a closure of an instance, it would keep its memory alive.
+    var ocamlEmccOverflow = process.ocamlEmccOverflow;
+    if (!ocamlEmccOverflow) {
+      ocamlEmccOverflow = process.ocamlEmccOverflow = new Function("e",
+        'if (e instanceof RangeError && /call stack/.test(e.message)) {\n' +
+        '  process.stderr.write("Fatal error: exception Stack_overflow\\n");\n' +
+        '  process.exit(2);\n' +
+        '}\n' +
+        // (node's own report of it)
+        'process.removeListener("uncaughtException", process.ocamlEmccOverflow);\n' +
+        'process.nextTick(function () { throw e; });');
+      process.on("uncaughtException", ocamlEmccOverflow);
+    }
     if (ocamlEmccJspiStack)
       Module["onRuntimeInitialized"] = (function (next) {
         return function () {
